@@ -40,7 +40,7 @@ Object* QTObjectBox::generateObject()
     {
         return nullptr;
     }
-    return new Object(x_->value() * 1e3, y_->value() * 1e3, v_x_->value() * 1e3, v_y_->value() * 1e3, mass_->value(), name_->currentText().toStdString());
+    return new Object(x_->value(), y_->value(), v_x_->value(), v_y_->value(), mass_->value(), name_->currentText().toStdString());
 }
 
 std::string QTObjectBox::to_string() const
@@ -65,80 +65,80 @@ void QTObjectBox::fill(const QString& text)
         mass_->setValue(1.99e30);
     }
     else if(QString::compare(text, QString("Mercury")) == STR_EQUAL){
-        x_->setValue(4.6e7);
+        x_->setValue(4.6e10);
         y_->setValue(0);
         v_x_->setValue(0);
         v_y_->setValue(5.8986e1);
         mass_->setValue(3.30e23);
     }
     else if(QString::compare(text, QString("Venus")) == STR_EQUAL){
-        x_->setValue(-1.0890e8); 
+        x_->setValue(-1.0890e11); 
         y_->setValue(0);
         v_x_->setValue(0);
-        v_y_->setValue(-3.4803e1);
+        v_y_->setValue(-3.4803e4);
         mass_->setValue(4.87e24);
     }
     else if(QString::compare(text, QString("Earth")) == STR_EQUAL){
-        x_->setValue(1.5214e8);
+        x_->setValue(1.5214e11);
         y_->setValue(0);
         v_x_->setValue(0);
-        v_y_->setValue(2.929e1);
+        v_y_->setValue(2.929e4);
         mass_->setValue(5.97e24);
     }
     else if(QString::compare(text, QString("Moon")) == STR_EQUAL){
-        x_->setValue(1.5252e8); 
+        x_->setValue(1.5252e11); 
         y_->setValue(0);
         v_x_->setValue(0);
-        v_y_->setValue(2.827e1);
+        v_y_->setValue(2.827e4);
         mass_->setValue(7.35e22);
     }
     else if(QString::compare(text, QString("Mars")) == STR_EQUAL){
-        x_->setValue(2.493e8); 
+        x_->setValue(2.493e11); 
         y_->setValue(0);
         v_x_->setValue(0);
-        v_y_->setValue(2.1968e1);
+        v_y_->setValue(2.1968e4);
         mass_->setValue(6.42e23);
     }
     else if(QString::compare(text, QString("Jupiter")) == STR_EQUAL){
-        x_->setValue(7.506e8);
+        x_->setValue(7.506e11);
         y_->setValue(0);
         v_x_->setValue(0);
-        v_y_->setValue(1.3534e1);
+        v_y_->setValue(1.3534e4);
         mass_->setValue(1.9e27);
     }
     else if(QString::compare(text, QString("Saturn")) == STR_EQUAL){
-        x_->setValue(-1.3576e9); 
+        x_->setValue(-1.3576e12); 
         y_->setValue(0);
         v_x_->setValue(0);
-        v_y_->setValue(-1.0125e1);
+        v_y_->setValue(-1.0125e4);
         mass_->setValue(5.68e26);
     }
     else if(QString::compare(text, QString("Uranus")) == STR_EQUAL){
-        x_->setValue(-3.0014e9); 
+        x_->setValue(-3.0014e12); 
         y_->setValue(0);
         v_x_->setValue(0);
-        v_y_->setValue(-6.4973e0);
+        v_y_->setValue(-6.4973e3);
         mass_->setValue(8.68e25);
     }
     else if(QString::compare(text, QString("Neptune")) == STR_EQUAL){
-        x_->setValue(-4.4711e9); 
+        x_->setValue(-4.4711e12); 
         y_->setValue(0);
         v_x_->setValue(0);
-        v_y_->setValue(-5.4655e0);
+        v_y_->setValue(-5.4655e3);
         mass_->setValue(1.02e26);
     }
     else if(QString::compare(text, QString("Pluto")) == STR_EQUAL){
-        x_->setValue(7.38e9);
+        x_->setValue(7.38e12);
         y_->setValue(0);
         v_x_->setValue(0);
-        v_y_->setValue(3.67e0);
+        v_y_->setValue(3.67e3);
         mass_->setValue(1.3e22);
     }
     else if(QString::compare(text, QString("Tesla")) == STR_EQUAL){
-        x_->setValue(1.55e8);
+        x_->setValue(1.55e11);
         y_->setValue(0);
         v_x_->setValue(0);
-        v_y_->setValue(3.33e1);
+        v_y_->setValue(3.33e4);
         mass_->setValue(1.3e3);
     }
 }

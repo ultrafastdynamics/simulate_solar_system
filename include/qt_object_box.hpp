@@ -40,10 +40,10 @@ class QTObjectBox : public QFrame
 
     QComboBox* name_{new QComboBox()};
 
-    QTBox* x_{new QTBox(0, 4, -9.9999e9, 9.9999e9)};
-    QTBox* y_{new QTBox(0, 4, -9.9999e9, 9.9999e9)};
-    QTBox* v_x_{new QTBox(0, 4, -9.9999e9, 9.9999e9)};
-    QTBox* v_y_{new QTBox(0, 4, -9.9999e9, 9.9999e9)};
+    QTBox* x_{new QTBox(0, 4, -9.9999e12, 9.9999e12)};
+    QTBox* y_{new QTBox(0, 4, -9.9999e12, 9.9999e12)};
+    QTBox* v_x_{new QTBox(0, 4, -9.9999e12, 9.9999e12)};
+    QTBox* v_y_{new QTBox(0, 4, -9.9999e12, 9.9999e12)};
     QTBox* mass_{new QTBox(1e22, 3, -9.999e35, 9.999e35)};
 
     QHBoxLayout* grid_{};

@@ -61,11 +61,11 @@ Zu Beginn dieser Anleitung findest du Arbeitshinweise, um die Bewegungen im Sonn
         \subsubsection*{Erstes Keplersches Gesetz}
         \noindent Wähle die Konfiguration \glqq sun\_earth\grqq{}
         \begin{itemize}
-            \item Berechne die Geschwindigkeit, mit der sich die Erde um die Sonne dreht. Hierzu darfst du annehmen, dass es sich um eine Kreisbahn handelt. Verwende dazu: $m_E=5,970\cdot 10^{24}$ kg; $m_S = 1,990 \cdot 10^{30}$ kg und $d_{E,S} = 1,5214 \cdot 10^8$ km. \\
+            \item Berechne die Geschwindigkeit, mit der sich die Erde um die Sonne dreht. Hierzu darfst du annehmen, dass es sich um eine Kreisbahn handelt. Verwende dazu: $m_E=5,970\cdot 10^{24}$\,kg; $m_S = 1,990 \cdot 10^{30}$\,kg und $d_{E,S} = 1,5214 \cdot 10^{11}$\,m. \\
             \textit{\uline{Anforderungen:} Gravitationsgesetz, Zentrifugalkraft, Äquivalenzumformungen}
             \item In der Simulation werden zu Beginn die Startposition und -geschwindigkeit der Himmelskörper über die Komponenten der Vektoren in der Ebene ($x$ und $y$ bzw. $v_x$ und $v_y$) angegeben. 
             Überlege, warum eine Startgeschwindigkeit angegeben werden muss. Was geschieht, wenn die Startgeschwindigkeit $v_0=0$ ist?\,\footnote{Wenn sich in der Simulation zwei Himmelskörper zu nahe kommen, werden diese aufgrund der numerischen Fehler zu stark beschleunigt.}
-            \item Die tatsächliche Geschwindigkeit der Erde beträgt $v_E = 29,29$km/s. Lasse die Simulation mit dieser oder der berechneten Geschwindigkeit laufen. Vollführt die Erde die erwartete Kreisbahn?
+            \item Die tatsächliche Geschwindigkeit der Erde beträgt $v_E = 29\,290$\,m/s. Lasse die Simulation mit dieser oder der berechneten Geschwindigkeit laufen. Vollführt die Erde die erwartete Kreisbahn?
             \item Verändere die Startgeschwindigkeit der Erde. Beschreibe, wie sich die Planetenbahn verändert. 
             \item Verändere außerdem die Masse der Erde. Was kannst du beobachten? Um die Bewegungen von zwei gleich schweren Körpern zu beobachten, betrachte: \glqq two\_suns\grqq{}. 
         \end{itemize}
@@ -144,7 +144,7 @@ Zu Beginn dieser Anleitung findest du Arbeitshinweise, um die Bewegungen im Sonn
         Betrachte für verschiedene Planeten die Umlaufzeit um die Sonne. Passe dazu die schon vorher genutzte Konfiguration \glqq sun\_earth\grqq{} an, in dem du die Erde entfernst und einen der anderen Planeten hinzufügst. Entnimm der Simulation:
         \begin{itemize}
             \item Die Umlaufdauer $T$ der einzelnen Planeten in Tagen und
-            \item die Größe der großen Halbachse $a$ in Millionen km. \\
+            \item die Größe der großen Halbachse $a$ in Meter. \\
             \underline{Beachte:} die große Halbachse ist nicht gleich dem Abstand zur Sonne!
         \end{itemize}
 
@@ -152,15 +152,14 @@ Zu Beginn dieser Anleitung findest du Arbeitshinweise, um die Bewegungen im Sonn
         \begin{equation*}
             K = \frac{T^ 2}{a^3}
         \end{equation*}
-        (\noindent Beachte dabei die Zehnerpotenzen!)\\
 
-
+        \vspace{2cm}
         \renewcommand{\arraystretch}{1.6}
         \begin{tabularx}{\textwidth}{|X|X|X|X|}
         \hline
-        \textbf{Planet} & \makecell{\textbf{Große Halbachse}\\ in km} & \makecell{\textbf{Umlaufzeit}\\ in Tagen} & $\mathbf{K}=\frac{T^ 2}{a^3}$ \\
+        \textbf{Planet} & \makecell{\textbf{Große Halbachse}\\ in m} & \makecell{\textbf{Umlaufzeit}\\ in Tagen} & $\mathbf{K}=\frac{T^ 2}{a^3}$ \\
         \hline
-        $\mathit{Erde}$ & $\mathit{1,495\cdot 10^8}$  & $\mathit{365}$ &  \\
+        $\mathit{Erde}$ & $\mathit{1,495\cdot 10^{11}}$  & $\mathit{365}$ &  \\
         \hline
         &  &  &  \\
         \hline
@@ -299,7 +298,7 @@ Zu Beginn dieser Anleitung findest du Arbeitshinweise, um die Bewegungen im Sonn
                     Über das Feld "`Load configuration"' kannst du voreingestellte Sets an Himmelskörpern auswählen. Dabei werden alle aktuell erstellten Objekte entfernt, bevor die neuen hinzugefügt werden.
                 \end{itemize}
             \item Rechter Bereich:  
-                Die Achsen sind in der Einheit "`Kilometer"' angegeben. 
+                Die Achsen sind in der Einheit "`Meter"' angegeben. 
                 Du kannst in diesem Fenster mit dem Mausrad zoomen (alternativ mit "`+"' und "`-"') und durch Klicken und Ziehen die Karte bewegen (alternativ über die Pfeiltasten).
                 Oben links werden die vergangenen Tage angezeigt. Wenn du die Anzeige auswählst, kannst du mit dem Mausrad durch die vergangenen Tage navigieren (halte "`Strg"' gedrückt um schneller zu navigieren).
             \item Funktion der oberen Leiste:

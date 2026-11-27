@@ -142,12 +142,12 @@ void QTWindow::toggleDarkmode()
         setStyleSheet("");
         central_widget_->plotframe_->useDarkmode(false);
         darkmode_on_ = false;
-        central_widget_->vel_label_->setText("Velocities (time in days, v in km/s, v_x in blue, v_y in red):");
+        central_widget_->vel_label_->setText("Velocities (time in days, v in m/s, v_x in blue, v_y in red):");
         return;
     }
     setStyleSheet("background:darkGray; color:black");
     central_widget_->plotframe_->useDarkmode(true);
-    central_widget_->vel_label_->setText("Velocities (time in days, v in km/s, v_QAction* restart_x in cyan, v_y in purple):");
+    central_widget_->vel_label_->setText("Velocities (time in days, v in m/s, v_QAction* restart_x in cyan, v_y in purple):");
     darkmode_on_ = true;
 }
 
@@ -260,7 +260,7 @@ QTCentralWidget::QTCentralWidget(QWidget *parent)
     //line4->setFrameShape(QFrame::HLine);
     //line4->setFrameShadow(QFrame::Sunken);
 
-    vel_label_ = new QLabel("Velocities (time in days, v in km/s, v_x in blue, v_y in red):", frame1);
+    vel_label_ = new QLabel("Velocities (time in days, v in m/s, v_x in blue, v_y in red):", frame1);
     vel_label_->setStyleSheet("font-weight: bold; color: #113680");
 
     QScrollArea* vel_box = new QScrollArea(frame1);
@@ -421,7 +421,9 @@ void QTCentralWidget::resetSettings()
     history_checkbox_line_->setChecked(true);
     object_area_->resetObjects();
     follow_box_->setCurrentIndex(0);
+    plotframe_->setFollowIndex(-1);   
     plotframe_->setGridVisible();
+    plotframe_->resetView();
 }
 
 void QTCentralWidget::loadConfig()
@@ -476,6 +478,7 @@ std::vector<Object> QTCentralWidget::rebuildScene()
 void QTCentralWidget::generateSimulation()
 {
     std::vector<Object> objects = rebuildScene();
+    plotframe_->resetView();
     plotframe_->showObjects(objects);   // Objekte bleiben bis zum ersten Update sichtbar
 
     if(QString::compare(sim_checkbox_->currentText(), QString("RK4")) == STR_EQUAL)
@@ -522,7 +525,7 @@ QTObjectArea::QTObjectArea(QWidget* parent)
     setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     verticalHeader()->setVisible(false);
-    setHorizontalHeaderLabels({"", "name", "x (km)", "y (km)", "v_x (km/s)", "v_y (km/s)", "mass (kg)"});
+    setHorizontalHeaderLabels({"", "name", "x (m)", "y (m)", "v_x (m/s)", "v_y (m/s)", "mass (kg)"});
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     QPalette p = QPalette();
     p.setColor(QPalette::Base, QColor(255, 255, 255));

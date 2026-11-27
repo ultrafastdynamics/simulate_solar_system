@@ -59,6 +59,8 @@ class QTPlotframe : public QFrame
 
     QColor background_color_{QColor(255, 255, 255)};
 
+    void resetView();
+
     private slots:
 
     void onXRangeChanged(const QCPRange& range); //prevents infinite zoom in
@@ -98,7 +100,7 @@ class QTPlotframe : public QFrame
     bool curves_dirty_ = false;
     std::vector<QCustomPlot*> velocity_plots_{};
     std::ifstream results_;
-    double initial_dimension_{1e8};
+    double initial_dimension_{1e11};
     QColor v_x_color_{Qt::blue};
     QColor v_y_color_{Qt::red};
     QColor tick_color_{Qt::black};
@@ -120,8 +122,8 @@ class QTPlotframe : public QFrame
     void placeImage(QCPItemPixmap* item, double x, double y, double r);
 
     const double image_fraction_ = 0.03;   // Bildradius als Anteil des kleineren sichtbaren Achsenbereichs
-    const double min_radius_     = 1e4;    // km, Untergrenze
-    const double max_radius_     = 5e7;    // km, Untergrenze
+    const double min_radius_     = 1e7;    // m, Untergrenze
+    const double max_radius_     = 5e10;    // m, Untergrenze
     
     signals:
     void historyScrolled();   // Nutzer scrollt gerade durch die Vergangenheit

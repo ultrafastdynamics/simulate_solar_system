@@ -87,8 +87,8 @@ void QTPlotframe::addObjects(const std::vector<Object>& objects)
         }
         icons_.push_back(pixmap);
         names_.push_back(objects[i].getName());
-        x.push_back(objects[i].getX() / 1000.);
-        y.push_back(objects[i].getY() / 1000.);
+        x.push_back(objects[i].getX());
+        y.push_back(objects[i].getY());
         pixmaps_items_.push_back(setUpPixmapItem(icons_[i], names_[i]));
 
         line_curves_.push_back(new QCPCurve(plot_->xAxis, plot_->yAxis));
@@ -148,13 +148,13 @@ void QTPlotframe::update(const std::vector<double>& state, const std::vector<dou
 
     for(size_t i = 0; i < n; i++)
     {
-        double x = state[2 + 4*i] / 1000;
-        double y = state[3 + 4*i] / 1000;
+        double x = state[2 + 4*i];
+        double y = state[3 + 4*i];
         placeImage(pixmaps_items_[i], x, y, r);
         x_[i].push_back(x);
         y_[i].push_back(y);
-        v_x_[i].push_back(state[4 + 4*i] / 1000);
-        v_y_[i].push_back(state[5 + 4*i] / 1000);
+        v_x_[i].push_back(state[4 + 4*i]);
+        v_y_[i].push_back(state[5 + 4*i]);
         velocity_plots_[i]->graph(0)->setData(time_, v_x_[i], true);
         velocity_plots_[i]->graph(1)->setData(time_, v_y_[i], true);
         double min = std::min(*std::min_element(v_x_[i].begin(), v_x_[i].end()), *std::min_element(v_y_[i].begin(), v_y_[i].end()));
@@ -168,8 +168,8 @@ void QTPlotframe::update(const std::vector<double>& state, const std::vector<dou
         new_y.reserve(static_cast<int>(samples));
         for(size_t s = 0; s < samples; s++)
         {
-            new_x.push_back(trajectory[s * 2 * n + 2 * i]     / 1000.);
-            new_y.push_back(trajectory[s * 2 * n + 2 * i + 1] / 1000.);
+            new_x.push_back(trajectory[s * 2 * n + 2 * i]);
+            new_y.push_back(trajectory[s * 2 * n + 2 * i + 1]);
         }
         traj_x_[i] += new_x;
         traj_y_[i] += new_y;
@@ -478,6 +478,14 @@ void QTPlotframe::keepAspectRatio(const QSize& plot_size)
     // xAxis2/yAxis2 werden über onX/YRangeChanged mitgezogen
 }
 
+void QTPlotframe::resetView()
+{
+    auto_fit_ = true;
+    last_inner_size_ = QSizeF();     // erzwingt die Gesamtansicht in keepAspectRatio
+    keepAspectRatio(plot_->size());
+    plot_->replot();
+}
+
 int QTPlotframe::currentIndex() const
 {
     return view_index_ >= 0 ? view_index_ : static_cast<int>(time_.size()) - 1;
@@ -532,8 +540,8 @@ void QTPlotframe::showObjects(const std::vector<Object>& objects)
     const double r = imageRadius();
     for(size_t i = 0; i < pixmaps_items_.size() && i < objects.size(); i++)
     {
-        const double x = objects[i].getX() / 1000.;
-        const double y = objects[i].getY() / 1000.;
+        const double x = objects[i].getX();
+        const double y = objects[i].getY();
         placeImage(pixmaps_items_[i], x, y, r);
     }
     day_label_->setText("Day 0");
