@@ -5,6 +5,9 @@
 #######################################################
 
 TEMPLATE = app
+CONFIG += c++17
+CONFIG(release, debug|release): CONFIG += ltcg
+
 DESTDIR=bin
 OBJECTS_DIR=lib
 MOC_DIR=lib
@@ -26,3 +29,6 @@ HEADERS += $$files(include/*.h, true)
 
 QT += widgets
 
+# After editing the German catalog, run: lrelease translations/kepler_de.ts
+TRANSLATIONS += $$PWD/translations/kepler_de.ts
+RESOURCES += $$PWD/translations/i18n.qrc
