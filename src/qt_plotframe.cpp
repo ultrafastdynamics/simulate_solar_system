@@ -1,13 +1,18 @@
 #include "qt_plotframe.hpp"
+#include "qt_box.hpp"
+#include "qt_object_box.hpp"
 #include "object.hpp"
 #include "qcustomplot.h"
 #include <QFont>
+#include <QApplication>
+#include <QKeyEvent>
+#include <QToolTip>
+#include <algorithm>
 #include <cassert>
 #include <ctype.h>
 #include <sstream>
 
 static std::array<QColor, 4> light_colors{Qt::white, Qt::cyan, Qt::magenta, Qt::yellow};
-int seconds_per_day = 86400;
 
 QTPlotframe::QTPlotframe(QWidget *parent)
     : QFrame(parent)
@@ -26,13 +31,11 @@ QTPlotframe::QTPlotframe(QWidget *parent)
     day_label_->setTextAlignment(Qt::AlignLeft | Qt::AlignTop);
     day_label_->position->setType(QCPItemPosition::ptAxisRectRatio);
     day_label_->position->setCoords(0.02, 0.02); // place position at left/top of axis rect
-    day_label_->setText("Day 0");
+    updateDayLabel();
     day_label_->setPadding(QMargins(1, 1, 3, 3)); // spacing around text
     
     const QFont label_font(font().family(), 16);
     day_label_->setFont(label_font); // make font a bit larger
-    day_label_->setPen(QPen(Qt::black)); // show black border around text
-    day_label_->setBrush(QBrush(Qt::white)); // background color
 
     day_label_->setSelectedFont(label_font);
     day_label_->setSelectedColor(Qt::black);
@@ -64,35 +67,44 @@ QTPlotframe::QTPlotframe(QWidget *parent)
 
 }
 
-void QTPlotframe::addObjects(const std::vector<Object>& objects)
+void QTPlotframe::syncBodyItems()
 {
-    if(objects.empty())
+    const auto& bodies = history_.roster();
+    std::vector<std::string> names;
+    for(const auto& track : *bodies)
     {
-        return;
+        const auto* change = history_.pendingValue(track->number);
+        names.push_back((change ? *change : track->definitionAt(history_.index())).getName());
     }
-    x_ = std::vector<QVector<double>>(objects.size());
-    y_ = x_;
-    v_x_ = x_;
-    v_y_ = x_;
-    traj_x_ = x_;
-    traj_y_ = x_;
-    traj_end_.clear();
-    std::vector<double> x,y;
-    for(size_t i = 0; i < objects.size(); i++)
+    if(bodies == displayed_bodies_ && names == names_)
+        return;
+
+    // Follow the same track when a row before it disappears.
+    if(follow_index_ >= 0)
     {
-        auto pixmap = QPixmap(formatPixmapName(objects[i].getName()));
+        auto followed = displayed_bodies_->at(follow_index_);
+        auto it = std::find_if(bodies->begin(), bodies->end(), [&](const auto& track) {
+            return track->number == followed->number;
+        });
+        follow_index_ = it == bodies->end() ? -1 : int(it - bodies->begin());
+    }
+    clearBodyItems();
+    names_ = std::move(names);
+    displayed_bodies_ = bodies;
+    velocity_ranges_.resize(bodies->size());
+    for(size_t i = 0; i < bodies->size(); ++i)
+    {
+        const auto& name = names_[i];
+        auto pixmap = QPixmap(formatPixmapName(name));
         if(pixmap.isNull())
         {
             pixmap = QPixmap(formatPixmapName("default"));
         }
         icons_.push_back(pixmap);
-        names_.push_back(objects[i].getName());
-        x.push_back(objects[i].getX());
-        y.push_back(objects[i].getY());
         pixmaps_items_.push_back(setUpPixmapItem(icons_[i], names_[i]));
 
         line_curves_.push_back(new QCPCurve(plot_->xAxis, plot_->yAxis));
-        line_curves_[i]->setPen(QPen(light_colors[i % light_colors.size()]));
+        line_curves_[i]->setPen(QPen(light_colors[bodies->at(i)->number % light_colors.size()]));
         
         velocity_plots_.push_back(new QCustomPlot());
         velocity_plots_[i]->addGraph();
@@ -104,18 +116,35 @@ void QTPlotframe::addObjects(const std::vector<Object>& objects)
     }
     setAllColors();
 
-    const double new_dimension = 1.2 * std::max(
-        std::max(*std::max_element(x.begin(), x.end()), std::fabs(*std::min_element(x.begin(), x.end()))),
-        std::max(*std::max_element(y.begin(), y.end()), std::fabs(*std::min_element(y.begin(), y.end()))));
+    emit bodiesChanged();
+}
+
+void QTPlotframe::resetHistory(const std::vector<Object>& objects, bool keep_view)
+{
+    cancelBodyDrag();
+    history_.reset(objects);
+    incomplete_row_ = false;
+    follow_index_ = -1;
+    wheel_accum_ = 0.;
+    syncBodyItems();
+
+    double extent = 0.;
+    for(const auto& object : objects)
+        extent = std::max({extent, std::fabs(object.getX()), std::fabs(object.getY())});
+    const double new_dimension = 1.2 * extent;
 
     // Nur neu einpassen, wenn sich die Ausdehnung der Objekte wirklich geändert hat.
     // So bleibt dein Zoom erhalten, wenn du z.B. nur einen Namen tippst oder neu startest.
     if(new_dimension > 0. && std::fabs(new_dimension - initial_dimension_) > 1e-9 * new_dimension)
     {
         initial_dimension_ = new_dimension;
-        auto_fit_ = true;
-        keepAspectRatio(plot_->size());
+        if(!keep_view)
+        {
+            auto_fit_ = true;
+            keepAspectRatio(plot_->size());
+        }
     }
+    renderFrame(false);
 }
 
 QString QTPlotframe::formatPixmapName(const std::string& name)
@@ -132,69 +161,112 @@ QString QTPlotframe::formatPixmapName(const std::string& name)
     return QDir(filename).canonicalPath();
 }
 
+void QTPlotframe::VelocityRange::include(double vx, double vy)
+{
+    min = std::min({min, vx, vy});
+    max = std::max({max, vx, vy});
+}
+
 void QTPlotframe::update(const std::vector<double>& state, const std::vector<double>& trajectory)
 {
-    const bool append = !curves_dirty_;
-    view_index_ = -1; 
-    curves_dirty_ = false;
+    history_.append(state, trajectory);
+    renderFrame(true);
+}
 
-    time_.push_back(state[0] / seconds_per_day);
-    area_per_timestep_.push_back(state[1] / 1e6);
+// QCustomPlot takes QVector data. Copy only the samples being drawn.
+static QVector<double> plotSamples(const std::vector<double>& values, int first, int end)
+{
+    QVector<double> result(end - first);
+    std::copy(values.begin() + first, values.begin() + end, result.begin());
+    return result;
+}
 
-    const double r = imageRadius();
-
-    const size_t n = pixmaps_items_.size();
-    const size_t samples = n ? trajectory.size() / (2 * n) : 0;
-
-    for(size_t i = 0; i < n; i++)
+void QTPlotframe::renderFrame(bool append)
+{
+    if(!append)
     {
-        double x = state[2 + 4*i];
-        double y = state[3 + 4*i];
-        placeImage(pixmaps_items_[i], x, y, r);
-        x_[i].push_back(x);
-        y_[i].push_back(y);
-        v_x_[i].push_back(state[4 + 4*i]);
-        v_y_[i].push_back(state[5 + 4*i]);
-        velocity_plots_[i]->graph(0)->setData(time_, v_x_[i], true);
-        velocity_plots_[i]->graph(1)->setData(time_, v_y_[i], true);
-        double min = std::min(*std::min_element(v_x_[i].begin(), v_x_[i].end()), *std::min_element(v_y_[i].begin(), v_y_[i].end()));
-        double max = std::max(*std::max_element(v_x_[i].begin(), v_x_[i].end()), *std::max_element(v_y_[i].begin(), v_y_[i].end()));
-        velocity_plots_[i]->yAxis->setRange(min, max);
-        velocity_plots_[i]->xAxis->setRange(0, time_.last());
-        velocity_plots_[i]->replot();
+        cancelBodyDrag();
+        syncBodyItems();
+    }
+    const int frame = history_.index();
+    const auto& days = history_.days();
+    const double r = imageRadius();
+    for(size_t i = 0; i < displayed_bodies_->size(); ++i)
+    {
+        const auto& track = *displayed_bodies_->at(i);
+        const int j = frame - track.first_frame;
+        const auto* change = append ? nullptr : history_.pendingValue(track.number);
+        placeImage(pixmaps_items_[i], change ? change->getX() : track.x.at(j),
+                   change ? change->getY() : track.y.at(j), r);
 
-        QVector<double> new_x, new_y;
-        new_x.reserve(static_cast<int>(samples));
-        new_y.reserve(static_cast<int>(samples));
-        for(size_t s = 0; s < samples; s++)
-        {
-            new_x.push_back(trajectory[s * 2 * n + 2 * i]);
-            new_y.push_back(trajectory[s * 2 * n + 2 * i + 1]);
-        }
-        traj_x_[i] += new_x;
-        traj_y_[i] += new_y;
+        auto* graph = velocity_plots_[i];
+        auto& range = velocity_ranges_[i];
+        const int end = track.trail_ends.at(j);
         if(append)
         {
-            line_curves_[i]->addData(new_x, new_y);   // nur anhängen statt alles neu kopieren
+            graph->graph(0)->addData(days.at(frame), track.vx.at(j));
+            graph->graph(1)->addData(days.at(frame), track.vy.at(j));
+            range.include(track.vx.at(j), track.vy.at(j));
+            const int start = track.trail_ends.at(j - 1);
+            line_curves_[i]->addData(plotSamples(track.trail_x, start, end),
+                                     plotSamples(track.trail_y, start, end));
         }
         else
         {
-            line_curves_[i]->setData(traj_x_[i], traj_y_[i]);   // nach Historienansicht neu aufbauen
+            const auto time = plotSamples(days, track.first_frame, frame + 1);
+            auto vx = plotSamples(track.vx, 0, j + 1);
+            auto vy = plotSamples(track.vy, 0, j + 1);
+            if(change)
+            {
+                vx.last() = change->getVx();
+                vy.last() = change->getVy();
+            }
+            graph->graph(0)->setData(time, vx, true);
+            graph->graph(1)->setData(time, vy, true);
+            range = {};
+            for(int k = 0; k <= j; ++k)
+                range.include(vx.at(k), vy.at(k));
+            line_curves_[i]->setData(plotSamples(track.trail_x, 0, end), plotSamples(track.trail_y, 0, end));
         }
+        if(range.min == range.max)
+            graph->yAxis->setRange(range.min, 1., Qt::AlignCenter);
+        else
+            graph->yAxis->setRange(range.min, range.max);
+        graph->xAxis->setRange(0., days.at(frame) > 0. ? days.at(frame) : 1.);
+        graph->replot();
     }
-    traj_end_.push_back(n ? traj_x_[0].size() : 0);
-
-    long day = static_cast<long>(state[0]) / seconds_per_day;
-    day_label_->setText(QString::fromStdString("Day " + std::to_string(day)));
+    updateDayLabel();
     if (follow_index_ != -1){
         followObject();
     }
     plot_->replot();
 }
 
+void QTPlotframe::updateDayLabel()
+{
+    const auto& days = history_.days();
+    const long day = days.empty() ? 0 : static_cast<long>(days.at(history_.index()));
+    QString label = tr("Day %1").arg(day);
+    if(history_.hasEdits())
+        label += '\n' + tr("Body edits pending");
+    day_label_->setText(label);
+}
+
+void QTPlotframe::changeEvent(QEvent* event)
+{
+    QFrame::changeEvent(event);
+    if(event->type() == QEvent::LanguageChange)
+    {
+        updateDayLabel();
+        for(size_t i = 0; i < body_labels_.size(); ++i)
+            body_labels_[i]->setText(QTObjectBox::displayName(QString::fromStdString(names_[i])));
+        plot_->replot(QCustomPlot::rpQueuedReplot);
+    }
+}
+
 double QTPlotframe::getKeplerArea()
 {
-    return area_per_timestep_.back();
+    return history_.sweptArea() / 1e6;
 }
 
 void QTPlotframe::showTrajectoryLines(bool show)
@@ -212,37 +284,19 @@ void QTPlotframe::showTrajectoryLines(bool show)
 
 void QTPlotframe::useDarkmode(bool darkmode)
 {
-    if(darkmode)
-    {
-        background_color_ = QColor(169,169,169);
-        tick_color_ = Qt::black;
-        v_x_color_ = Qt::cyan;
-        v_y_color_ = Qt::magenta;
-    }
-    else
-    {
-        background_color_ = QColor(196, 223, 230);
-        tick_color_ = Qt::black;
-        v_x_color_ = Qt::blue;
-        v_y_color_ = Qt::red;
-    }
+    darkmode_ = darkmode;
     setAllColors();
+    plot_->replot(QCustomPlot::rpQueuedReplot);
+    for(auto* plot : velocity_plots_)
+        plot->replot(QCustomPlot::rpQueuedReplot);
 }
 
-void QTPlotframe::clear()
+void QTPlotframe::clearBodyItems()
 {
-    view_index_ = -1; 
     icons_.clear();
     names_.clear();
-    x_.clear();
-    y_.clear();
-    v_x_.clear();
-    v_y_.clear();
+    velocity_ranges_.clear();
     line_curves_.clear();
-    traj_x_.clear();
-    traj_y_.clear();
-    traj_end_.clear();
-    curves_dirty_ = false;
     for(int i = plot_->itemCount() - 1; i >= 0; --i)
     {
         if(plot_->item(i) != day_label_)   // day_label_ muss bleiben
@@ -251,22 +305,25 @@ void QTPlotframe::clear()
         }
     }
     plot_->clearPlottables();
-    for(auto* plot : velocity_plots_)
-    {
-        plot->clearPlottables();
-    }
-    velocity_plots_.clear();
-    x_.clear();
-    y_.clear();
+    velocity_plots_.clear();  // the velocity panel owns these widgets
     pixmaps_items_.clear();
-    area_per_timestep_.clear();
-    time_.clear();
+    body_labels_.clear();
+}
+
+QSizeF QTPlotframe::minimumViewSize() const
+{
+    // At maximum zoom the shorter axis spans four radii. Use the same metres per pixel on both axes.
+    const double min_span = 4. * min_radius_;
+    if(last_inner_size_.isEmpty())
+        return QSizeF(min_span, min_span);
+    const double short_side = std::min(last_inner_size_.width(), last_inner_size_.height());
+    return last_inner_size_ * (min_span / short_side);
 }
 
 void QTPlotframe::onXRangeChanged(const QCPRange& range)
 {
     QCPRange boundedRange = range;
-    const double min_range = 4. * min_radius_;
+    const double min_range = minimumViewSize().width();
 
     if(boundedRange.size() < min_range)
     {
@@ -281,7 +338,7 @@ void QTPlotframe::onXRangeChanged(const QCPRange& range)
 void QTPlotframe::onYRangeChanged(const QCPRange& range)
 {
     QCPRange boundedRange = range;
-    const double min_range = 4. * min_radius_;
+    const double min_range = minimumViewSize().height();
 
     if(boundedRange.size() < min_range)
     {
@@ -305,26 +362,35 @@ const std::vector<QCustomPlot*>& QTPlotframe::getVelocityPlots()
 
 void QTPlotframe::setAllColors()
 {
+    const QColor background = darkmode_ ? QColor("#151b24") : QColor(Qt::white);
+    const QColor foreground = darkmode_ ? QColor("#d7e1ef") : QColor(Qt::black);
+    const QColor grid = darkmode_ ? QColor("#49586c") : QColor(200, 200, 200);
+    const QColor vx = darkmode_ ? QColor("#78b9ff") : QColor(Qt::blue);
+    const QColor vy = darkmode_ ? QColor("#ff8389") : QColor(Qt::red);
+
+    auto stylePlot = [&](QCustomPlot* plot) {
+        plot->setBackground(background);
+        for(auto* axis : plot->axisRect()->axes())
+        {
+            axis->setTickLabelColor(foreground);
+            axis->setLabelColor(foreground);
+            axis->setBasePen(QPen(foreground));
+            axis->setTickPen(QPen(foreground));
+            axis->setSubTickPen(QPen(foreground));
+            axis->grid()->setPen(QPen(grid, 0, Qt::DotLine));
+            axis->grid()->setZeroLinePen(QPen(grid, 0));
+        }
+    };
+    stylePlot(plot_);
+    day_label_->setColor(foreground);
+    day_label_->setPen(QPen(foreground));
+    day_label_->setBrush(QBrush(background));
     for(auto* plot : velocity_plots_)
     {
-        plot->setBackground(background_color_);
-        plot->graph(0)->setPen(QPen(v_x_color_));
-        plot->graph(1)->setPen(QPen(v_y_color_));
-        setAxisColor(plot->xAxis);
-        setAxisColor(plot->yAxis);
+        stylePlot(plot);
+        plot->graph(0)->setPen(QPen(vx));
+        plot->graph(1)->setPen(QPen(vy));
     }
-    plot_->setBackground(background_color_);
-    setAxisColor(plot_->xAxis);
-    setAxisColor(plot_->yAxis);
-}
-
-void QTPlotframe::setAxisColor(QCPAxis* axis)
-{
-    axis->setTickLabelColor(tick_color_);
-    axis->setBasePen(QPen(tick_color_));
-    axis->setLabelColor(tick_color_);
-    axis->setTickPen(QPen(tick_color_));
-    axis->setSubTickPen(QPen(tick_color_));
 }
 
 QCPItemPixmap* QTPlotframe::setUpPixmapItem(const QPixmap& icon, const std::string& name)
@@ -341,7 +407,8 @@ QCPItemPixmap* QTPlotframe::setUpPixmapItem(const QPixmap& icon, const std::stri
     label->position->setParentAnchor(pixitem->top);
     label->position->setCoords(0, -10); // move 10 pixels to the top from bracket center anchor
     label->setPositionAlignment(Qt::AlignBottom|Qt::AlignHCenter);
-    label->setText(QString::fromStdString(name));
+    label->setText(QTObjectBox::displayName(QString::fromStdString(name)));
+    body_labels_.push_back(label);
     label->setFont(QFont(font().family(), 14));
     label->setSelectable(false);
     return pixitem;
@@ -361,11 +428,13 @@ const std::vector<std::string>& QTPlotframe::getNames()
 
 void QTPlotframe::followObject()   // ersetzt die Version von vorhin
 {
-    const int idx = currentIndex();
+    const auto& track = *displayed_bodies_->at(follow_index_);
+    const int idx = history_.index() - track.first_frame;
     const double half_width  = plot_->xAxis->range().size() / 2.;
     const double half_height = plot_->yAxis->range().size() / 2.;
-    const double cx = x_[follow_index_].at(idx);
-    const double cy = y_[follow_index_].at(idx);
+    const auto* change = history_.pendingValue(track.number);
+    const double cx = change ? change->getX() : track.x.at(idx);
+    const double cy = change ? change->getY() : track.y.at(idx);
     plot_->xAxis->setRange(cx - half_width,  cx + half_width);
     plot_->yAxis->setRange(cy - half_height, cy + half_height);
 }
@@ -390,6 +459,7 @@ void QTPlotframe::setGridVisible()
 
 void QTPlotframe::zoom(double factor)
 {
+    cancelBodyDrag();
     auto_fit_ = false;
     double x_center = plot_->xAxis->range().center();
     double x_size = plot_->xAxis->range().size() * factor;
@@ -404,6 +474,7 @@ void QTPlotframe::zoom(double factor)
 
 void QTPlotframe::move(double x_factor, double y_factor)
 {
+    cancelBodyDrag();
     auto_fit_ = false;
     double x_shift = plot_->xAxis->range().size() * x_factor;
     double y_shift = plot_->yAxis->range().size() * y_factor;
@@ -412,14 +483,170 @@ void QTPlotframe::move(double x_factor, double y_factor)
     plot_->replot();
 }
 
+int QTPlotframe::bodyAt(const QPoint& pixel) const
+{
+    if(!plot_->axisRect()->rect().contains(pixel) ||
+       day_label_->selectTest(pixel, false) < plot_->selectionTolerance())
+        return -1;
+
+    int nearest = -1;
+    double best = std::numeric_limits<double>::infinity();
+    for(size_t i = 0; i < pixmaps_items_.size(); ++i)
+    {
+        const auto* icon = pixmaps_items_[i];
+        const QRectF bounds(icon->topLeft->pixelPosition(), icon->bottomRight->pixelPosition());
+        if(!bounds.normalized().adjusted(-3, -3, 3, 3).contains(pixel))
+            continue;
+        const QPointF delta = bounds.center() - pixel;
+        const double distance = QPointF::dotProduct(delta, delta);
+        if(distance <= best) // The last icon is on top in an exact tie.
+        {
+            nearest = static_cast<int>(i);
+            best = distance;
+        }
+    }
+    return nearest;
+}
+
+QPointF QTPlotframe::dragPosition(const QPoint& pixel) const
+{
+    auto coordinate = [](QCPAxis* axis, int from, int to, double original) {
+        if(from == to)
+            return original;
+        const double limit = BodyNumberInput::positionLimit;
+        const double delta = axis->pixelToCoord(to) - axis->pixelToCoord(from);
+        return QString::number(std::clamp(original + delta, -limit, limit),
+                               'e', BodyNumberInput::decimalsShown).toDouble();
+    };
+    const auto& drag = *body_drag_;
+    return {coordinate(plot_->xAxis, drag.press.x(), pixel.x(), drag.origin.x()),
+            coordinate(plot_->yAxis, drag.press.y(), pixel.y(), drag.origin.y())};
+}
+
+void QTPlotframe::setBodyDraggingEnabled(bool enabled)
+{
+    cancelBodyDrag();
+    body_dragging_enabled_ = enabled;
+    plot_->unsetCursor();
+}
+
+void QTPlotframe::cancelBodyDrag()
+{
+    if(!body_drag_)
+        return;
+    if(body_drag_->moving)
+    {
+        const auto origin = body_drag_->origin;
+        placeImage(pixmaps_items_[body_drag_->index], origin.x(), origin.y(), imageRadius());
+        plot_->replot(QCustomPlot::rpQueuedReplot);
+    }
+    body_drag_.reset();
+    plot_->unsetCursor();
+}
+
+bool QTPlotframe::handleBodyMouse(QMouseEvent* event)
+{
+    const QPoint pixel = event->pos();
+    if(event->type() == QEvent::MouseButtonPress)
+    {
+        if(event->button() != Qt::LeftButton)
+            return false;
+        emit beforeBodyPick();
+        if(incomplete_row_)
+            return false;
+        const int i = bodyAt(pixel);
+        if(i < 0)
+            return false; // QCustomPlot handles panning and the day label.
+        const auto body = history_.objects().at(i);
+        body_drag_ = BodyDrag{i, pixel, {body.getX(), body.getY()}};
+        return true;
+    }
+    if(event->type() == QEvent::MouseMove && !event->buttons())
+    {
+        if(body_drag_)
+            cancelBodyDrag();
+        const auto cursor = !incomplete_row_ && bodyAt(pixel) >= 0 ? Qt::OpenHandCursor : Qt::ArrowCursor;
+        if(plot_->cursor().shape() != cursor)
+            plot_->setCursor(cursor);
+    }
+    if(!body_drag_)
+        return false;
+
+    const bool release = event->type() == QEvent::MouseButtonRelease;
+    if(release && event->button() != Qt::LeftButton)
+        return true;
+    if(!body_drag_->moving &&
+       (pixel - body_drag_->press).manhattanLength() >= QApplication::startDragDistance())
+    {
+        body_drag_->moving = true;
+        plot_->setCursor(Qt::ClosedHandCursor);
+    }
+    if(release)
+    {
+        if(body_drag_->moving)
+            dropBody(pixel);
+        else
+            cancelBodyDrag();
+    }
+    else if(body_drag_->moving)
+    {
+        const QPointF position = dragPosition(pixel);
+        placeImage(pixmaps_items_[body_drag_->index], position.x(), position.y(), imageRadius());
+        plot_->replot(QCustomPlot::rpQueuedReplot);
+    }
+    return true;
+}
+
+void QTPlotframe::dropBody(const QPoint& pixel)
+{
+    const int index = body_drag_->index;
+    const int number = displayed_bodies_->at(index)->number;
+    const QPointF origin = body_drag_->origin;
+    const QPointF position = dragPosition(pixel);
+    cancelBodyDrag();
+    if(!plot_->axisRect()->rect().contains(pixel) ||
+       (position.x() == origin.x() && position.y() == origin.y()))
+        return;
+
+    const auto objects = history_.objects();
+    for(size_t i = 0; i < objects.size(); ++i)
+    {
+        if(static_cast<int>(i) != index && objects[i].getX() == position.x() && objects[i].getY() == position.y())
+        {
+            QToolTip::showText(plot_->mapToGlobal(pixel), tr("Another body is already at this position."), plot_);
+            return;
+        }
+    }
+    auto_fit_ = false;
+    emit bodyDropped(number, position);
+}
+
 bool QTPlotframe::eventFilter(QObject* obj, QEvent* event)
 {
     if(obj == plot_)
     {
-        if(event->type() == QEvent::Resize)
+        if(event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseMove ||
+           event->type() == QEvent::MouseButtonRelease)
         {
+            if(body_dragging_enabled_ && handleBodyMouse(static_cast<QMouseEvent*>(event)))
+                return true;
+        }
+        else if(body_drag_ && event->type() == QEvent::KeyPress &&
+                static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape)
+        {
+            cancelBodyDrag();
+            return true;
+        }
+        else if(body_drag_ && (event->type() == QEvent::UngrabMouse || event->type() == QEvent::FocusOut ||
+                              event->type() == QEvent::WindowDeactivate || event->type() == QEvent::Hide))
+            cancelBodyDrag();
+        else if(event->type() == QEvent::Resize)
+        {
+            cancelBodyDrag();
             keepAspectRatio(static_cast<QResizeEvent*>(event)->size());
         }
+        else if(body_drag_ && event->type() == QEvent::Wheel)
+            return true;
         else if(event->type() == QEvent::Wheel && day_label_->selected())
         {
             auto* wheel = static_cast<QWheelEvent*>(event);
@@ -429,7 +656,7 @@ bool QTPlotframe::eventFilter(QObject* obj, QEvent* event)
             if(notches != 0)
             {
                 const int factor = (wheel->modifiers() & Qt::ControlModifier) ? 10 : 1;
-                scrollHistory(notches * factor);   // Rad nach oben = Vergangenheit
+                scrollHistory(-notches * factor);  // Rad nach oben = Zukunft
             }
             return true;   // verhindert den Zoom von QCustomPlot
         }
@@ -472,81 +699,58 @@ void QTPlotframe::keepAspectRatio(const QSize& plot_size)
 
     const double x_half = units_per_pixel * w / 2.;
     const double y_half = units_per_pixel * h / 2.;
+    // setRange emits rangeChanged immediately, including during a resize.
+    last_inner_size_ = QSizeF(w, h);
     plot_->xAxis->setRange(cx - x_half, cx + x_half);
     plot_->yAxis->setRange(cy - y_half, cy + y_half);
-    last_inner_size_ = QSizeF(w, h);
     // xAxis2/yAxis2 werden über onX/YRangeChanged mitgezogen
 }
 
 void QTPlotframe::resetView()
 {
+    cancelBodyDrag();
     auto_fit_ = true;
     last_inner_size_ = QSizeF();     // erzwingt die Gesamtansicht in keepAspectRatio
     keepAspectRatio(plot_->size());
     plot_->replot();
 }
 
-int QTPlotframe::currentIndex() const
-{
-    return view_index_ >= 0 ? view_index_ : static_cast<int>(time_.size()) - 1;
-}
-
 void QTPlotframe::scrollHistory(int steps_back)
 {
-    if(time_.size() < 2)
-    {
+    if(history_.lastIndex() < 1)
         return;
-    }
-    const int current = currentIndex();
-    const int target = std::clamp(current - steps_back, 0, static_cast<int>(time_.size()) - 1);
-    if(target == current)
+    emit historyScrollRequested();  // finish any open table cell before moving its frame
+    if(history_.hasEdits() || incomplete_row_)
+        return;
+    const int before = history_.index();
+    history_.seek(before - steps_back);
+    if(before != history_.index())
     {
-        return;   // z.B. live und weiter "nach vorn" gescrollt: nichts tun, nicht pausieren
+        emit historyScrolled();
+        renderFrame(false);
     }
-    view_index_ = target;
+}
+
+void QTPlotframe::showLatest()
+{
+    incomplete_row_ = false;
+    history_.showLatest();
+    renderFrame(false);
     emit historyScrolled();
-    showHistoryState(target);
 }
 
-void QTPlotframe::showHistoryState(int index)
+void QTPlotframe::stageRows(const std::vector<BodyRow>& rows)
 {
-    const double r = imageRadius();
-    for(size_t i = 0; i < pixmaps_items_.size(); i++)
-    {
-        const double x = x_[i].at(index);
-        const double y = y_[i].at(index);
-        placeImage(pixmaps_items_[i], x, y, r);
-
-        const int end = traj_end_.at(index);
-        line_curves_[i]->setData(traj_x_[i].mid(0, end), traj_y_[i].mid(0, end));
-
-        const QVector<double> t = time_.mid(0, index + 1);
-        velocity_plots_[i]->graph(0)->setData(t, v_x_[i].mid(0, index + 1), true);
-        velocity_plots_[i]->graph(1)->setData(t, v_y_[i].mid(0, index + 1), true);
-        velocity_plots_[i]->xAxis->setRange(0, time_.at(index));
-        velocity_plots_[i]->replot();
-    }
-    day_label_->setText(QString("Day %1").arg(static_cast<long>(time_.at(index))));
-    if(follow_index_ != -1)
-    {
-        followObject();
-    }
-    curves_dirty_ = true;
-    plot_->replot();
+    history_.stage(rows);
+    renderFrame(false);
 }
 
-void QTPlotframe::showObjects(const std::vector<Object>& objects)
+void QTPlotframe::commitFrame()
 {
-    const double r = imageRadius();
-    for(size_t i = 0; i < pixmaps_items_.size() && i < objects.size(); i++)
-    {
-        const double x = objects[i].getX();
-        const double y = objects[i].getY();
-        placeImage(pixmaps_items_[i], x, y, r);
-    }
-    day_label_->setText("Day 0");
-    plot_->replot();
+    history_.commit();
+    renderFrame(false);  // include the new orbit segment before appending the next sample
 }
+
 double QTPlotframe::imageRadius() const
 {
     // Seitenverhältnis ist 1:1 (keepAspectRatio), der kleinere Bereich entspricht dem kleineren Bildschirmmaß

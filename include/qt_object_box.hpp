@@ -1,6 +1,8 @@
 #pragma once
 
 #include <string>
+#include "object.hpp"
+#include <vector>
 #include <QFrame>
 #include <utility>
 
@@ -12,6 +14,25 @@ class QHBoxLayout;
 // class QComboBox;
 class Object;
 
+// The line edit shows a localized preset; the simulation and config files use its original name.
+class BodyNameBox : public QComboBox
+{
+    Q_OBJECT
+public:
+    BodyNameBox();
+    const QString& bodyName() const { return body_name_; }
+    void setBodyName(const QString& name);
+
+signals:
+    void bodyNameChanged(const QString& name);
+
+private:
+    void readName();
+    void changeEvent(QEvent* event) override;
+    void retranslateUi();
+    QString body_name_;
+};
+
 class QTObjectBox : public QFrame
 {
     Q_OBJECT
@@ -20,7 +41,11 @@ class QTObjectBox : public QFrame
 
     QTObjectBox(QWidget* parent = nullptr);
 
+    static QString displayName(const QString& name);
+    static QString presetName(const QString& text);
+    static const std::vector<Object>& presets();
     void fill(const QString& name);
+    void setPosition(const QPointF& position);
 
     void fill_all(std::string content);
 
@@ -38,13 +63,13 @@ class QTObjectBox : public QFrame
 
     bool eventFilter(QObject *obj, QEvent* event);
 
-    QComboBox* name_{new QComboBox()};
+    BodyNameBox* name_{new BodyNameBox()};
 
-    QTBox* x_{new QTBox(0, 4, -9.9999e12, 9.9999e12)};
-    QTBox* y_{new QTBox(0, 4, -9.9999e12, 9.9999e12)};
-    QTBox* v_x_{new QTBox(0, 4, -9.9999e12, 9.9999e12)};
-    QTBox* v_y_{new QTBox(0, 4, -9.9999e12, 9.9999e12)};
-    QTBox* mass_{new QTBox(1e22, 3, -9.999e35, 9.999e35)};
+    MotionBox* x_{new MotionBox(BodyNumberInput::positionLimit)};
+    MotionBox* y_{new MotionBox(BodyNumberInput::positionLimit)};
+    MotionBox* v_x_{new MotionBox(BodyNumberInput::velocityLimit)};
+    MotionBox* v_y_{new MotionBox(BodyNumberInput::velocityLimit)};
+    QTBox* mass_{new QTBox(1e22, 3, -BodyNumberInput::massLimit, BodyNumberInput::massLimit)};
 
     QHBoxLayout* grid_{};
 };

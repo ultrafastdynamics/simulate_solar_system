@@ -2,6 +2,7 @@
 #include <cmath>
 #include <algorithm>
 #include <cassert>
+#include <stdexcept>
 
 #define _USE_MATH_DEFINES
 
@@ -91,6 +92,29 @@ std::vector<double> Simulation::getState() const
         state.push_back(o.getVy());
     }
     return state;
+}
+
+void Simulation::restoreState(const std::vector<double>& state)
+{
+    if(state.size() != 2 + 4 * objects_.size())
+        throw std::invalid_argument("Saved state does not match the simulation body count");
+
+    for(size_t i = 0; i < objects_.size(); ++i)
+    {
+        const size_t offset = 2 + 4 * i;
+        objects_[i].setPosition({state[offset], state[offset + 1]});
+        objects_[i].setVelocity({state[offset + 2], state[offset + 3]});
+    }
+    resumeAt(state[0], state[1]);
+}
+
+void Simulation::resumeAt(double seconds, double swept_area)
+{
+    current_time_ = seconds;
+    kepler2_area_ = swept_area;
+    if(objects_.size() >= 2)
+        kepler2_old_position_planet_ = objects_[1].getPosition();
+    trajectory_.clear();
 }
 
 void Simulation::calcForces(std::vector<Position>& vec)

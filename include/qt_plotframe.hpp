@@ -1,5 +1,8 @@
 #pragma once
 
+#include "body_history.hpp"
+#include <limits>
+#include <optional>
 #include <vector>
 #include <string>
 #include <QWidget>
@@ -11,6 +14,7 @@
 #include <QDir>
 #include <fstream>
 
+class QMouseEvent;
 class QCustomPlot;
 class QColor;
 class QCPAxis;
@@ -35,13 +39,17 @@ class QTPlotframe : public QFrame
 
     void update(const std::vector<double>& state, const std::vector<double>& trajectory);
 
-    void addObjects(const std::vector<Object>& objects);
+    void resetHistory(const std::vector<Object>& objects, bool keep_view = false);
+    void setBodyDraggingEnabled(bool enabled);
+    const BodyHistory& history() const { return history_; }
+    void stageRows(const std::vector<BodyRow>& rows);
+    int newBodyNumber() { return history_.newBodyNumber(); }
+    void setIncompleteRow(bool incomplete) { incomplete_row_ = incomplete; }
+    void commitFrame();
 
     void setStepsPerTrajectoryUpdate(unsigned int steps);
 
     void useDarkmode(bool darkmode = false);
-
-    void clear();
 
     void clearTrajectories();
 
@@ -55,11 +63,10 @@ class QTPlotframe : public QFrame
     void setFollowIndex(int index);
     void toggleGrid();
     void setGridVisible();
-    void showObjects(const std::vector<Object>& objects);
-
-    QColor background_color_{QColor(255, 255, 255)};
+    int followIndex() const { return follow_index_; }
 
     void resetView();
+    void showLatest();
 
     private slots:
 
@@ -74,8 +81,6 @@ class QTPlotframe : public QFrame
 
     QString formatPixmapName(const std::string& name);
 
-    void setAxisColor(QCPAxis* axis);
-
     void setAllColors();
 
     bool eventFilter(QObject* obj, QEvent* event) override;
@@ -85,34 +90,52 @@ class QTPlotframe : public QFrame
 
     QCustomPlot* plot_{};
     QCPItemText* day_label_;
+    std::vector<QCPItemText*> body_labels_;
     std::vector<std::string> names_{};
     std::vector<QPixmap> icons_{};
     std::vector<QCPItemPixmap*> pixmaps_items_{};
-    QVector<double> time_;
-    QVector<double> area_per_timestep_;
-    std::vector<QVector<double>> x_{};
-    std::vector<QVector<double>> y_{};
-    std::vector<QVector<double>> v_x_;
-    std::vector<QVector<double>> v_y_;
+    BodyHistory history_;
+    BodyHistory::Roster displayed_bodies_;
+    struct VelocityRange
+    {
+        void include(double vx, double vy);
+        double min = std::numeric_limits<double>::max();
+        double max = std::numeric_limits<double>::lowest();
+    };
+    std::vector<VelocityRange> velocity_ranges_;
     std::vector<QCPCurve*> line_curves_;
-    std::vector<QVector<double>> traj_x_, traj_y_;
-    std::vector<int> traj_end_;
-    bool curves_dirty_ = false;
     std::vector<QCustomPlot*> velocity_plots_{};
     std::ifstream results_;
     double initial_dimension_{1e11};
-    QColor v_x_color_{Qt::blue};
-    QColor v_y_color_{Qt::red};
-    QColor tick_color_{Qt::black};
+    bool darkmode_ = false;
     int follow_index_{-1};
 
     private:
     void keepAspectRatio(const QSize& plot_size);
-    int  currentIndex() const;            // angezeigter Zeitindex
+    QSizeF minimumViewSize() const;
     void scrollHistory(int steps_back);
-    void showHistoryState(int index);
+    void syncBodyItems();
+    void renderFrame(bool append);
+    void updateDayLabel();
+    void changeEvent(QEvent* event) override;
+    void clearBodyItems();
 
-    int    view_index_  = -1;             // -1 = live (neuester Zustand)
+    struct BodyDrag
+    {
+        int index;
+        QPoint press;
+        QPointF origin;
+        bool moving = false;
+    };
+    bool body_dragging_enabled_ = true;
+    std::optional<BodyDrag> body_drag_;
+    void cancelBodyDrag();
+    int bodyAt(const QPoint& pixel) const;
+    bool handleBodyMouse(QMouseEvent* event);
+    QPointF dragPosition(const QPoint& pixel) const;
+    void dropBody(const QPoint& pixel);
+
+    bool incomplete_row_ = false;
     double wheel_accum_ = 0.;
     bool   auto_fit_ = true;     // Gesamtansicht folgt der Fenstergröße
     QSizeF last_inner_size_;     // Größe des Achsenrechtecks beim letzten Anpassen
@@ -126,5 +149,9 @@ class QTPlotframe : public QFrame
     const double max_radius_     = 5e10;    // m, Untergrenze
     
     signals:
+    void beforeBodyPick();
+    void bodyDropped(int number, const QPointF& position);
+    void bodiesChanged();
+    void historyScrollRequested();
     void historyScrolled();   // Nutzer scrollt gerade durch die Vergangenheit
 };

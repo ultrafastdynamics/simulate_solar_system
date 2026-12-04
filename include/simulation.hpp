@@ -12,6 +12,8 @@ class Simulation
 
     Simulation(const std::vector<Object>& objects);
 
+    virtual ~Simulation() = default;
+
     void runTillNextSave();
 
     void setTimestep(double timestep);
@@ -23,6 +25,8 @@ class Simulation
     const std::vector<Object>& getObjects() const;
 
     std::vector<double> getState() const;
+    void resumeAt(double seconds, double swept_area);
+    void restoreState(const std::vector<double>& state);
 
     // Positionen aller Zeitschritte (ausgedünnt) seit dem letzten runTillNextSave().
     // Flach: pro Sample x0,y0,x1,y1,... in Metern

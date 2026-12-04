@@ -3,7 +3,7 @@
 This program simulates a solar system that you can modify as you wish. It is developed in the [Rethfeld group](https://physik.rptu.de/ags/rethfeld) at RPTU, Kaiserslautern, Germany by Markus Uehlein and Tobias Held.  
 It designed for an 1-1.5h workshop for students and used at ["Tag der Physik"](https://physik.rptu.de/aktuell/veranstaltungen/tag-der-physik).
 As physical basics Newton's law of gravitation and Kepler's laws are helpful.  
-The program itself and the GUI are written in english, everything else in german.
+The program itself is written in English. The GUI is available in English and German, everything else is in German.
 
 <img src="readme.png" alt="UI" width="800"/>
 
@@ -18,10 +18,14 @@ The most successful way to install the requirements is to install the Linux subs
 * Open the powershell and run <code>wsl --install</code>. Restart your PC after installation.
 * Install the [Debian app from the Windows store](https://apps.microsoft.com/detail/9msvkqc78pk6?hl=de-DE&gl=DE).
 * Open the Debian app and generate a user. Run <code>sudo apt update</code> and <code>sudo apt upgrade</code>.
-* Run <code>sudo apt install build-essential g++ qtbase5-dev qt5-qmake qtbase5-dev-tools</code>.
+* Continue with the next sections.
+
+### Getting the required libraries (example for Debian)
+* Run <code>sudo apt install build-essential g++ qtbase5-dev qt5-qmake qtbase5-dev-tools qttools5-dev-tools</code>.
 
 ### Getting started
 * clone repository and switch to the directory
+* run <code>lrelease translations/kepler_de.ts</code>
 * run <code>qmake</code>
 * run <code>make</code>
 * start program with <code>./bin/keplerplusplus</code>

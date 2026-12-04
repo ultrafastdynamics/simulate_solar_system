@@ -7,6 +7,10 @@
 #include <QScrollArea>
 #include <QTableWidget>
 #include <QTimer>
+#include <QElapsedTimer>
+#include <QLocale>
+#include <QPalette>
+#include <QTranslator>
 #include <array>
 #include <utility>
 #include <vector>
@@ -20,6 +24,7 @@ class QPushButton;
 class QLabel;
 class QSpinBox;
 class QAction;
+class QToolBar;
 class QTimer;
 class QCheckBox;
 class QScienceSpinBox;
@@ -27,11 +32,14 @@ class QLineEdit;
 class QTCentralWidget;
 class QTObjectArea;
 class QTObjectBox;
+class BodyNameBox;
 class QTBox;
 class QCPItemPixmap;
 class QTPlotframe;
 class Simulation;
 class Object;
+class BodyHistory;
+struct BodyRow;
 class QShortcut;
 
 // reimplement DoubleSpinBox to select text on focus
@@ -53,17 +61,33 @@ class QTWindow : public QMainWindow
     QTWindow(QWidget *parent = nullptr);
 
     ~QTWindow();
+    void setGerman(bool enabled);
+
+    signals:
+    void languageChanged(bool german);
 
     private slots:
     void run();
     void togglePause();
-    void toggleDarkmode();
+    void setDarkMode(bool enabled);
 
     private:
+    void changeEvent(QEvent* event) override;
+    void retranslateUi();
+    QTranslator german_text_;
+    QTranslator qt_german_text_;
+    bool german_ = false;
+    QToolBar* toolbar_;
+    QAction* reset_;
+    QAction* dark_mode_;
+    QAction* language_;
+    QLabel* speed_label_;
     QTCentralWidget* central_widget_;
-    bool darkmode_on_{false};
+    const QPalette light_palette_;
+    const QString light_stylesheet_;
     QAction* start_;
     QAction* restart_;
+    QAction* back_to_latest_;
     bool is_paused_{false};
     bool sim_active_ = false;
     QShortcut* short_pause_;
@@ -80,9 +104,12 @@ class QTCentralWidget : public QWidget
     ~QTCentralWidget();
 
     void run();
+    void showPausedFrame();
+    bool finishBodyEdit();
+    bool incompleteBodyEdit() const { return incomplete_edit_; }
+    void backToLatest();
     QDoubleSpinBox* getDaysPerUpdateBox();
     QTPlotframe* plotframe_;
-    QLabel* vel_label_;
 
     public slots:
     void updatePlot();
@@ -98,9 +125,34 @@ class QTCentralWidget : public QWidget
     void showPreview();
 
     private:
-    void generateSimulation();
+    void changeEvent(QEvent* event) override;
+    void retranslateUi();
+    void updateObjectHint();
+    void updateBodyLabels();
+    QLabel* numerics_label_;
+    QLabel* timestep_label_;
+    QLabel* sim_label_;
+    QLabel* feature_label_;
+    QLabel* follow_label_;
+    QLabel* obj_label_;
+    QLabel* config_label_;
+    QLabel* vel_label_;
+    QPushButton* reset_view_;
+    QPushButton* load_button_;
+    void stageBodyEdits();
+    void recordObjectEdit();
+    void resetObjectUndo();
+    void undoObjectEdit();
+    struct ObjectEdit;
+    std::vector<ObjectEdit> object_edits_;
+    QLabel* object_hint_;
+    QElapsedTimer object_refresh_;
+    bool incomplete_edit_ = false;
+    void createSolver(const std::vector<Object>& objects);
+    void resetTimestepForConfig();
     void updateTimer();
-    void updateFollowObjects();
+    void updateBodyControls();
+    void resetView();
     std::unique_ptr<Simulation> simulation_;
     double ms_per_update_{20};
     QTimer* plot_update_timer_{};
@@ -116,11 +168,11 @@ class QTCentralWidget : public QWidget
     QPushButton* save_button_;
     MyDoubleSpinBox* days_per_update_box_;
     QTimer* preview_timer_ = nullptr;
-    std::vector<Object> rebuildScene();
     bool eventFilter(QObject*, QEvent*);
 
     signals:
     void simulationAborted();
+    void bodyEditsChanged();
 };
 
 class QTObjectArea : public QTableWidget
@@ -134,11 +186,31 @@ class QTObjectArea : public QTableWidget
     void clearEntries();
     void createObject(std::string content);
     void save(std::string filename) const;
+    void showFrame(const BodyHistory& history, bool paused);
+    void showSetup();
+    bool isPaused() const { return paused_; }
+    void updateReadouts(const std::vector<Object>& objects);
+    void addFrameRow(int number);
+    QString readFrame(std::vector<BodyRow>& rows) const;
+    void finishCellEdit();
+    QByteArray editState() const;
+    void restoreEditState(const QByteArray& state);
+    bool moveBody(int number, const QPointF& position);
 
     private slots:
     void createEntry();
 
     private:
+    void changeEvent(QEvent* event) override;
+    void retranslateUi();
+    QStringList columnLabels() const;
+    QLocale number_locale_;
+    void writeFrameValues(int row, const Object& body);
+    void insertFrameRow(int number, const QString& name);
+    BodyNameBox* installFrameNameBox(int row, const QString& name);
+    void clearFrameRows();
+    bool playback_ = false;
+    bool paused_ = false;
     void createInitialObjects();
     void removeEntry(uint id);
     void watchEdits(QWidget* widget);
@@ -149,7 +221,11 @@ class QTObjectArea : public QTableWidget
     uint current_row_{0};
     QPushButton* creator_{};
     std::vector<uint> ids_;
+    std::vector<uint> preview_ids_; // History numbers index the valid, distinct setup bodies.
     
     signals:
-    void objectsChanged(); 
+    void addFrameBodyRequested();
+    void frameEdited();
+    void objectsChanged();
+    void editFinished();
 };
