@@ -14,19 +14,38 @@
 
 static std::array<QColor, 4> light_colors{Qt::white, Qt::cyan, Qt::magenta, Qt::yellow};
 
+namespace {
+class DayLabel final : public QCPItemText
+{
+public:
+    using QCPItemText::QCPItemText;
+
+protected:
+    void selectEvent(QMouseEvent* event, bool, const QVariant& details, bool* stateChanged) override
+    {
+        // QCustomPlot's additive selection toggles the item on each click.
+        QCPItemText::selectEvent(event, /*additive=*/true, details, stateChanged);
+    }
+};
+}
+
 QTPlotframe::QTPlotframe(QWidget *parent)
     : QFrame(parent)
 {
     plot_ = new QCustomPlot(parent);
     plot_->installEventFilter(this);
+    scrub_detail_timer_.setSingleShot(true);
+    scrub_detail_timer_.setInterval(150);
+    connect(&scrub_detail_timer_, &QTimer::timeout, this, [this]() { drawHistory(RenderMode::Full); });
     plot_->axisRect()->setBackground(QPixmap(QDir(getIconDir().canonicalPath() + "/space.jpg").canonicalPath()));
     for(auto& rect:  plot_->axisRects()){
         rect->setAutoMargins(QCP::MarginSide::msNone);
-        rect->setMargins(QMargins(60, 30, 0, 30));
+        rect->setMargins(QMargins(60, 30, 15, 30));
     }
 
     plot_->legend->setVisible(false);
-    day_label_ = new QCPItemText(plot_);
+    day_label_ = new DayLabel(plot_);
+    connect(day_label_, &QCPAbstractItem::selectionChanged, this, [this]() { wheel_accum_ = 0.; });
     day_label_->setPositionAlignment(Qt::AlignLeft|Qt::AlignTop);
     day_label_->setTextAlignment(Qt::AlignLeft | Qt::AlignTop);
     day_label_->position->setType(QCPItemPosition::ptAxisRectRatio);
@@ -67,7 +86,7 @@ QTPlotframe::QTPlotframe(QWidget *parent)
 
 }
 
-void QTPlotframe::syncBodyItems()
+void QTPlotframe::syncBodyItems(int followNumber)
 {
     const auto& bodies = history_.roster();
     std::vector<std::string> names;
@@ -79,23 +98,19 @@ void QTPlotframe::syncBodyItems()
     if(bodies == displayed_bodies_ && names == names_)
         return;
 
-    // Follow the same track when a row before it disappears.
-    if(follow_index_ >= 0)
-    {
-        auto followed = displayed_bodies_->at(follow_index_);
-        auto it = std::find_if(bodies->begin(), bodies->end(), [&](const auto& track) {
-            return track->number == followed->number;
-        });
-        follow_index_ = it == bodies->end() ? -1 : int(it - bodies->begin());
-    }
     clearBodyItems();
     names_ = std::move(names);
     displayed_bodies_ = bodies;
+    follow_index_ = -1;
     velocity_ranges_.resize(bodies->size());
     for(size_t i = 0; i < bodies->size(); ++i)
     {
+        if(bodies->at(i)->number == followNumber)
+            follow_index_ = static_cast<int>(i);
         const auto& name = names_[i];
         auto pixmap = QPixmap(formatPixmapName(name));
+        if(pixmap.isNull() && Object::isFixedName(name))
+            pixmap.load(formatPixmapName(name.substr(0, name.size() - Object::fixedSuffix.size())));
         if(pixmap.isNull())
         {
             pixmap = QPixmap(formatPixmapName("default"));
@@ -119,14 +134,13 @@ void QTPlotframe::syncBodyItems()
     emit bodiesChanged();
 }
 
-void QTPlotframe::resetHistory(const std::vector<Object>& objects, bool keep_view)
+void QTPlotframe::resetHistory(const std::vector<Object>& objects, bool keep_view, int followNumber)
 {
     cancelBodyDrag();
     history_.reset(objects);
     incomplete_row_ = false;
-    follow_index_ = -1;
     wheel_accum_ = 0.;
-    syncBodyItems();
+    syncBodyItems(followNumber);
 
     double extent = 0.;
     for(const auto& object : objects)
@@ -144,7 +158,7 @@ void QTPlotframe::resetHistory(const std::vector<Object>& objects, bool keep_vie
             keepAspectRatio(plot_->size());
         }
     }
-    renderFrame(false);
+    renderFrame();
 }
 
 QString QTPlotframe::formatPixmapName(const std::string& name)
@@ -170,53 +184,105 @@ void QTPlotframe::VelocityRange::include(double vx, double vy)
 void QTPlotframe::update(const std::vector<double>& state, const std::vector<double>& trajectory)
 {
     history_.append(state, trajectory);
-    renderFrame(true);
+    renderFrame(RenderMode::Append);
 }
 
 // QCustomPlot takes QVector data. Copy only the samples being drawn.
-static QVector<double> plotSamples(const std::vector<double>& values, int first, int end)
+static QVector<double> plotSamples(const std::vector<double>& values, int first, int end,
+                                   int stride = 1, const std::vector<int>& breaks = {})
 {
-    QVector<double> result(end - first);
-    std::copy(values.begin() + first, values.begin() + end, result.begin());
+    if(stride == 1)
+    {
+        QVector<double> result(end - first);
+        std::copy(values.begin() + first, values.begin() + end, result.begin());
+        return result;
+    }
+
+    QVector<double> result;
+    result.reserve((end - first) / stride + 2);
+    // Keep both ends of each continuous segment, even when skipping intermediate points.
+    const auto addSegment = [&](int begin, int stop) {
+        if(begin >= stop)
+            return;
+        const int last = stop - 1;
+        for(int i = begin; i < last; i += std::min(stride, last - i))
+            result.append(values[i]);
+        result.append(values[last]);
+    };
+    for(int gap : breaks)
+    {
+        if(gap >= end)
+            break;
+        if(gap < first)
+            continue;
+        addSegment(first, gap);
+        result.append(values[gap]);
+        first = gap + 1;
+    }
+    addSegment(first, end);
     return result;
 }
 
-void QTPlotframe::renderFrame(bool append)
+void QTPlotframe::renderFrame(RenderMode mode)
 {
-    if(!append)
+    if(mode != RenderMode::Append)
     {
         cancelBodyDrag();
-        syncBodyItems();
+        syncBodyItems(followNumber());
     }
     const int frame = history_.index();
-    const auto& days = history_.days();
     const double r = imageRadius();
     for(size_t i = 0; i < displayed_bodies_->size(); ++i)
     {
         const auto& track = *displayed_bodies_->at(i);
         const int j = frame - track.first_frame;
-        const auto* change = append ? nullptr : history_.pendingValue(track.number);
+        const auto* change = history_.pendingValue(track.number);
         placeImage(pixmaps_items_[i], change ? change->getX() : track.x.at(j),
                    change ? change->getY() : track.y.at(j), r);
+    }
+    updateDayLabel();
+    if(follow_index_ != -1)
+        followObject();
+    drawHistory(mode);
+}
 
+void QTPlotframe::drawHistory(RenderMode mode)
+{
+    scrub_detail_timer_.stop();
+    constexpr int previewPoints = 2048;
+    const auto sampleStride = [mode](int count) {
+        if(mode != RenderMode::Preview || count <= previewPoints)
+            return 1;
+        return 1 + (count - 2) / (previewPoints - 1); // Round up and keep room for both endpoints.
+    };
+    const auto priority = mode == RenderMode::Preview ? QCustomPlot::rpQueuedReplot : QCustomPlot::rpRefreshHint;
+    const int frame = history_.index();
+    const auto& days = history_.days();
+    history_sampled_ = false;
+    for(size_t i = 0; i < displayed_bodies_->size(); ++i)
+    {
+        const auto& track = *displayed_bodies_->at(i);
+        const int j = frame - track.first_frame;
         auto* graph = velocity_plots_[i];
+        auto* curve = line_curves_[i];
         auto& range = velocity_ranges_[i];
         const int end = track.trail_ends.at(j);
-        if(append)
+        if(mode == RenderMode::Append)
         {
+            const int start = track.trail_ends.at(j - 1);
             graph->graph(0)->addData(days.at(frame), track.vx.at(j));
             graph->graph(1)->addData(days.at(frame), track.vy.at(j));
+            curve->addData(plotSamples(track.trail_x, start, end), plotSamples(track.trail_y, start, end));
             range.include(track.vx.at(j), track.vy.at(j));
-            const int start = track.trail_ends.at(j - 1);
-            line_curves_[i]->addData(plotSamples(track.trail_x, start, end),
-                                     plotSamples(track.trail_y, start, end));
         }
         else
         {
-            const auto time = plotSamples(days, track.first_frame, frame + 1);
-            auto vx = plotSamples(track.vx, 0, j + 1);
-            auto vy = plotSamples(track.vy, 0, j + 1);
-            if(change)
+            const int velocityStride = sampleStride(j + 1);
+            const int trailStride = sampleStride(end);
+            const auto time = plotSamples(days, track.first_frame, frame + 1, velocityStride);
+            auto vx = plotSamples(track.vx, 0, j + 1, velocityStride);
+            auto vy = plotSamples(track.vy, 0, j + 1, velocityStride);
+            if(const auto* change = history_.pendingValue(track.number))
             {
                 vx.last() = change->getVx();
                 vy.last() = change->getVy();
@@ -224,22 +290,21 @@ void QTPlotframe::renderFrame(bool append)
             graph->graph(0)->setData(time, vx, true);
             graph->graph(1)->setData(time, vy, true);
             range = {};
-            for(int k = 0; k <= j; ++k)
+            for(int k = 0; k < vx.size(); ++k)
                 range.include(vx.at(k), vy.at(k));
-            line_curves_[i]->setData(plotSamples(track.trail_x, 0, end), plotSamples(track.trail_y, 0, end));
+            curve->setData(plotSamples(track.trail_x, 0, end, trailStride, track.trail_breaks),
+                           plotSamples(track.trail_y, 0, end, trailStride, track.trail_breaks));
+            if(curve->dataCount() < end || graph->graph(0)->dataCount() < j + 1)
+                history_sampled_ = true;
         }
         if(range.min == range.max)
             graph->yAxis->setRange(range.min, 1., Qt::AlignCenter);
         else
             graph->yAxis->setRange(range.min, range.max);
         graph->xAxis->setRange(0., days.at(frame) > 0. ? days.at(frame) : 1.);
-        graph->replot();
+        graph->replot(priority);
     }
-    updateDayLabel();
-    if (follow_index_ != -1){
-        followObject();
-    }
-    plot_->replot();
+    plot_->replot(priority);
 }
 
 void QTPlotframe::updateDayLabel()
@@ -441,7 +506,20 @@ void QTPlotframe::followObject()   // ersetzt die Version von vorhin
 
 void QTPlotframe::setFollowIndex(int index)
 {
+    if(index < 0 || !displayed_bodies_ || static_cast<size_t>(index) >= displayed_bodies_->size())
+    {
+        follow_index_ = -1;
+        return;
+    }
     follow_index_ = index;
+    auto_fit_ = false;
+    followObject();
+    plot_->replot(QCustomPlot::rpQueuedReplot);
+}
+
+int QTPlotframe::followNumber() const
+{
+    return follow_index_ < 0 ? -1 : displayed_bodies_->at(follow_index_)->number;
 }
 
 void QTPlotframe::toggleGrid()
@@ -521,13 +599,6 @@ QPointF QTPlotframe::dragPosition(const QPoint& pixel) const
     const auto& drag = *body_drag_;
     return {coordinate(plot_->xAxis, drag.press.x(), pixel.x(), drag.origin.x()),
             coordinate(plot_->yAxis, drag.press.y(), pixel.y(), drag.origin.y())};
-}
-
-void QTPlotframe::setBodyDraggingEnabled(bool enabled)
-{
-    cancelBodyDrag();
-    body_dragging_enabled_ = enabled;
-    plot_->unsetCursor();
 }
 
 void QTPlotframe::cancelBodyDrag()
@@ -628,7 +699,7 @@ bool QTPlotframe::eventFilter(QObject* obj, QEvent* event)
         if(event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseMove ||
            event->type() == QEvent::MouseButtonRelease)
         {
-            if(body_dragging_enabled_ && handleBodyMouse(static_cast<QMouseEvent*>(event)))
+            if(handleBodyMouse(static_cast<QMouseEvent*>(event)))
                 return true;
         }
         else if(body_drag_ && event->type() == QEvent::KeyPress &&
@@ -727,28 +798,75 @@ void QTPlotframe::scrollHistory(int steps_back)
     if(before != history_.index())
     {
         emit historyScrolled();
-        renderFrame(false);
+        renderFrame(RenderMode::Preview);
+        if(history_sampled_)
+            scrub_detail_timer_.start();
     }
 }
 
 void QTPlotframe::showLatest()
 {
-    incomplete_row_ = false;
     history_.showLatest();
-    renderFrame(false);
+    showSelectedFrame();
+}
+
+void QTPlotframe::rewindToStart()
+{
+    history_.rewindToStart();
+    showSelectedFrame();
+}
+
+void QTPlotframe::showSelectedFrame()
+{
+    incomplete_row_ = false;
     emit historyScrolled();
+    renderFrame();
 }
 
 void QTPlotframe::stageRows(const std::vector<BodyRow>& rows)
 {
     history_.stage(rows);
-    renderFrame(false);
+    renderFrame();
 }
 
-void QTPlotframe::commitFrame()
+void QTPlotframe::restoreFrame(const BodyHistory::SavedFrame& saved)
 {
+    cancelBodyDrag();
+    history_.restoreFrame(saved);
+    incomplete_row_ = false;
+    renderFrame();
+}
+
+void QTPlotframe::stagePlaybackMove(int number, const QPointF& position)
+{
+    // Use the frozen frame at full precision. The live table refreshes less often.
+    std::vector<BodyRow> rows;
+    for(const auto& track : *history_.roster())
+    {
+        auto body = track->objectAt(history_.index());
+        if(track->number == number)
+            body.setPosition({position.x(), position.y()});
+        rows.push_back({track->number, std::move(body)});
+    }
+    history_.stage(rows);
+}
+
+void QTPlotframe::showFullHistory()
+{
+    if(history_sampled_)
+        drawHistory(RenderMode::Full);
+}
+
+bool QTPlotframe::resumeFromCurrentFrame()
+{
+    if(!history_.inPast() && !history_.hasEdits())
+    {
+        showFullHistory();
+        return false;
+    }
     history_.commit();
-    renderFrame(false);  // include the new orbit segment before appending the next sample
+    renderFrame();
+    return true;
 }
 
 double QTPlotframe::imageRadius() const

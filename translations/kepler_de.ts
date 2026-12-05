@@ -72,7 +72,7 @@
     </message>
     <message>
         <source>Sun captures a planet</source>
-        <translation>Sonne fängt einen Planeten ein</translation>
+        <translation>Sonne fängt Planeten ein</translation>
     </message>
     <message>
         <source>Sun and Earth</source>
@@ -130,8 +130,8 @@
         <translation>Geschwindigkeiten (Zeit in Tagen, v in m/s, v_x blau, v_y rot):</translation>
     </message>
     <message>
-        <source>Save starting configuration:</source>
-        <translation>Startkonfiguration speichern:</translation>
+        <source>Save configuration:</source>
+        <translation>Konfiguration speichern:</translation>
     </message>
     <message>
         <source>Reset view</source>
@@ -166,16 +166,16 @@
         <translation>Startwerte</translation>
     </message>
     <message>
-        <source>Pause to edit the objects.</source>
-        <translation>Pausiere die Simulation, um die Objekte zu bearbeiten.</translation>
+        <source>Drag a body on the plot to move it. Pause to edit the table.</source>
+        <translation>Ziehe einen Körper im Diagramm, um ihn zu verschieben. Pausiere, um die Tabelle zu bearbeiten.</translation>
     </message>
     <message>
         <source>Continue applies these edits. Back to latest discards them.</source>
         <translation>Mit „Fortsetzen“ übernimmst du die Änderungen. Mit „Zum aktuellen Stand“ verwirfst du sie.</translation>
     </message>
     <message>
-        <source>Double-click a value to edit. Use + or × to add or remove a body.</source>
-        <translation>Mit einem Doppelklick kannst du einen Wert ändern. Mit + fügst du einen Körper hinzu, mit × entfernst du ihn.</translation>
+        <source>Double-click a value to edit. Use '+' or '×' to add or remove a body.</source>
+        <translation>Mit einem Doppelklick kannst du einen Wert ändern. Mit '+' fügst du einen Körper hinzu, mit '×' entfernst du ihn.</translation>
     </message>
 </context>
 <context>
@@ -239,20 +239,68 @@
         <translation>Hauptsymbolleiste</translation>
     </message>
     <message>
-        <source>Reset settings</source>
-        <translation>Einstellungen zurücksetzen</translation>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Voreinstellungen</translation>
+    </message>
+    <message>
+        <source>Replace the current setup and simulation settings with the Sun–Earth defaults?</source>
+        <translation>Aktuelle Konfiguration und Simulationseinstellungen durch die Voreinstellungen für Sonne und Erde ersetzen?</translation>
+    </message>
+    <message>
+        <source>The current run and its history will be discarded.</source>
+        <translation>Der bisherige Simulationsverlauf geht dabei verloren.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
     </message>
     <message>
         <source>Dark mode</source>
         <translation>Dunkelmodus</translation>
     </message>
     <message>
+        <source>Full screen</source>
+        <translation>Vollbild</translation>
+    </message>
+    <message>
+        <source>Toggle full screen (F11). Press Esc to exit.</source>
+        <translation>Vollbild umschalten (F11). Zum Verlassen Esc drücken.</translation>
+    </message>
+    <message>
+        <source>Screenshot</source>
+        <translation>Screenshot</translation>
+    </message>
+    <message>
+        <source>Save the current plot as a PNG (%1)</source>
+        <translation>Aktuelles Diagramm als PNG speichern (%1)</translation>
+    </message>
+    <message>
+        <source>Save plot screenshot</source>
+        <translation>Screenshot des Diagramms speichern</translation>
+    </message>
+    <message>
+        <source>PNG image (*.png)</source>
+        <translation>PNG-Bild (*.png)</translation>
+    </message>
+    <message>
+        <source>Could not save the image to %1.</source>
+        <translation>Das Bild konnte nicht unter %1 gespeichert werden.</translation>
+    </message>
+    <message>
         <source>Change language</source>
         <translation>Sprache wechseln</translation>
     </message>
     <message>
-        <source>Restart</source>
-        <translation>Neu starten</translation>
+        <source>Reset simulation</source>
+        <translation>Simulation zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Pause at day 0 with each remaining object at its starting position and velocity</source>
+        <translation>Bei Tag 0 pausieren und für jeden verbliebenen Körper seine Startposition und Startgeschwindigkeit verwenden</translation>
     </message>
     <message>
         <source>Back to latest</source>

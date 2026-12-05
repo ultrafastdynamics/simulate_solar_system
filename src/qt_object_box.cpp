@@ -30,7 +30,8 @@ const std::vector<Object>& QTObjectBox::presets()
 // Configurations use numbered names such as Sun1 and Sun2 for bodies with the same icon.
 static int baseNameLength(const QString& name)
 {
-    int end = name.size();
+    const QLatin1String suffix(Object::fixedSuffix.data());
+    int end = name.endsWith(suffix) ? name.size() - suffix.size() : name.size();
     while(end > 0 && (name.at(end - 1).isDigit() || name.at(end - 1) == '_'))
         --end;
     return end;

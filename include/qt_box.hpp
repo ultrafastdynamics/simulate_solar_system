@@ -54,3 +54,10 @@ public:
 protected:
     double valueFromText(const QString& text) const override;
 };
+
+class MassBox : public QTBox
+{
+public:
+    MassBox();
+    void unlockNegativeMasses();
+};

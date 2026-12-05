@@ -46,6 +46,7 @@ class QTObjectBox : public QFrame
     static const std::vector<Object>& presets();
     void fill(const QString& name);
     void setPosition(const QPointF& position);
+    void unlockNegativeMasses() { mass_->unlockNegativeMasses(); }
 
     void fill_all(std::string content);
 
@@ -69,7 +70,7 @@ class QTObjectBox : public QFrame
     MotionBox* y_{new MotionBox(BodyNumberInput::positionLimit)};
     MotionBox* v_x_{new MotionBox(BodyNumberInput::velocityLimit)};
     MotionBox* v_y_{new MotionBox(BodyNumberInput::velocityLimit)};
-    QTBox* mass_{new QTBox(1e22, 3, -BodyNumberInput::massLimit, BodyNumberInput::massLimit)};
+    MassBox* mass_{new MassBox()};
 
     QHBoxLayout* grid_{};
 };

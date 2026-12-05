@@ -1,8 +1,15 @@
 #include "object.hpp"
+#include <utility>
 
 Object::Object(double x, double y, double v_x, double v_y, double mass, std::string name)
-: position_(x, y), velocity_(v_x, v_y), mass_(mass), name_(name)
+: position_(x, y), mass_(mass), name_(std::move(name)), fixed_(isFixedName(name_))
 {
+    setVelocity({v_x, v_y});
+}
+
+bool Object::isFixedName(std::string_view name)
+{
+    return name.size() >= fixedSuffix.size() && name.substr(name.size() - fixedSuffix.size()) == fixedSuffix;
 }
 
 Position Object::getPosition() const
@@ -52,7 +59,9 @@ void Object::setPosition(const Position& pos)
 
 void Object::setVelocity(const Position& vel)
 {
-    velocity_ = vel;
+    // Both solvers advance positions using velocity, including the intermediate RK4 stages.
+    if(!fixed_)
+        velocity_ = vel;
 }
 
 void Object::addPosition(const Position& pos)
@@ -62,7 +71,8 @@ void Object::addPosition(const Position& pos)
 
 void Object::addVelocity(const Position& vel)
 {
-    velocity_ += vel;
+    if(!fixed_)
+        velocity_ += vel;
 }
 
 void Object::setX(double x)
@@ -77,10 +87,10 @@ void Object::setY(double y)
 
 void Object::setVx(double v_x)
 {
-    velocity_.x_ = v_x;
+    setVelocity({v_x, velocity_.y_});
 }
 
 void Object::setVy(double v_y)
 {
-    velocity_.y_ = v_y;
+    setVelocity({velocity_.x_, v_y});
 }

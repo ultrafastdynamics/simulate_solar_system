@@ -22,12 +22,14 @@ struct BodyTrack
 
     void applyEdit(int frame, const Object& value);
     const Object& definitionAt(int frame) const;
+    Object starting_value;
     std::map<int, Object> definitions; // name and mass can change at an edit
     const int first_frame;
     const int number;  // keeps the trail color stable when other bodies are removed
     std::vector<double> x, y, vx, vy;
     std::vector<double> trail_x, trail_y;
     std::vector<int> trail_ends;
+    std::vector<int> trail_breaks; // Indices of gaps introduced by moving a body.
 };
 
 class BodyHistory
@@ -37,10 +39,29 @@ public:
     // Consecutive frames share their body list until an edit changes membership.
     using Roster = std::shared_ptr<const Bodies>;
 
+    // Older frames stay in the history. Only this frame can be overwritten by a drop.
+    struct SavedFrame
+    {
+        struct Sample
+        {
+            Object value;
+            Position recorded_position;
+            std::vector<double> trail_x, trail_y;
+            std::vector<int> trail_breaks;
+        };
+        int index;
+        double swept_area;
+        Roster roster;
+        std::vector<Sample> samples;
+    };
+    SavedFrame saveFrame() const;
+    void restoreFrame(const SavedFrame& saved);
+
     void reset(const std::vector<Object>& objects);
     void append(const std::vector<double>& state, const std::vector<double>& trajectory);
     void seek(int frame);
     void showLatest();
+    void rewindToStart();
     void add(const Object& object);
     void remove(int row);
     void stage(const std::vector<BodyRow>& rows);
@@ -54,7 +75,7 @@ public:
     bool hasEdits() const { return bool(draft_) || !changes_.empty(); }
     const std::vector<double>& days() const { return times_; }
     double seconds() const { return frames_.at(index_).seconds; }
-    double sweptArea() const { return frames_.at(index_).swept_area; }
+    double sweptArea() const;
     const Roster& roster() const { return draft_ ? draft_ : frames_.at(index_).roster; }
     std::vector<Object> objects() const;
 
@@ -68,6 +89,7 @@ private:
     std::vector<Frame> frames_;
     std::vector<double> times_;
     int index_ = -1;
+    bool viewing_reset_ = false; // Repeated resets use the editable day-zero roster.
     Roster draft_;
     std::map<int, Object> changes_;
     int next_number_ = 0;

@@ -1,0 +1,105 @@
+\documentclass{scrartcl}
+\usepackage{ngerman}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{geometry}
+\usepackage{listings}
+\usepackage{tikz}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage{qrcode}
+\usepackage{amsmath}
+\usepackage[normalem]{ulem}
+
+
+
+%Neue Pakete
+\usepackage[ngerman]{cleveref}
+\crefname{figure}{Abbildung}{Abbildungen}
+\usepackage{makecell}
+\usepackage{wrapfig}
+\usepackage{tabularx}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash} m{#1} }
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\newcolumntype{J}[1]{>{\justifying\arraybackslash}p{#1}}
+%\usepackage[amssymb, textstyle]{SIunits}
+\geometry{top=25mm,bottom=25mm,left=25mm,right=25mm}
+\title{Physik im Weltall -- Computersimulation von Planetenbewegungen}
+\date{}
+\begin{document}
+\begin{center}
+    {\huge\textbf{\sffamily Physik im Weltall:\\ Computersimulation von Planetenbewegungen}\\[1cm]}
+\end{center}
+%Diese Simulation erlaubt das Erstellen von Himmelskörpern und die Berechnung ihrer durch Gravitation verbundenen Bewegungen.
+Diese Simulation berechnet die Bewegung von durch Gravitation verbundenen Himmelskörpern.
+Dabei werden die Himmelskörper als Punktmassen\footnote{Die Annahme, dass die gesamte Masse der Himmelskörper in einem Punkt  konzentriert ist, vereinfacht die Rechnungen, ohne die Ergebnisse zu verfälschen.} angenommen, deren Wechselwirkungen allein durch die Gravitationskraft bestimmt werden.
+%Ziel ist es, sowohl die Keplerschen Gesetze zu begreifen als auch die Gravitationskraft zu verstehen. \\
+Um die Planetenbewegungen im Sonnensystem zu simulieren, werden numerische Methoden\footnote{Numerische Methoden sind Rechenverfahren, mit denen man Näherungslösungen für mathematische Probleme findet, die man nicht exakt ausrechnen kann. Dabei lässt man einen Computer viele einfache Rechnungen Schritt für Schritt durchführen, bis ein ausreichend genaues Ergebnis entsteht.} zur Lösung der Bewegungsgleichung angewandt.
+Hier findest du eine Übersicht über einige Bedienelemente der Simulation.
+        
+        \lstset{basicstyle=\texttt, tabsize=2, morekeywords=Programmname, keywordstyle=\textsc}% backgroundcolor=\color{yellow!15!white}, frame=single}
+
+        \begin{itemize}[leftmargin=*]
+            \setlength\itemsep{0em}
+            \item Zahlen sind in englischer, wissenschaftlicher Notation angegeben: $149,6\cdot10^9 = 149.6\mathrm{e+}9$ %\textbf{\color{red}Wichtiger Hinweis:}
+            \item Im linken Bereich der grafischen Oberfläche kannst du diverse Einstellungen vornehmen und die Geschwindigkeiten der Himmelskörper während der Simulation ablesen.
+            \item Im rechten Bereich der grafischen Oberfläche kannst du die Himmelskörper verfolgen.
+            \item In der oberen Leiste findest du links allgemeine Einstellungen und die Möglichkeit die Simulation auf den Anfangszustand zurückzusetzen.
+            \item In der oberen Leiste kannst du rechts die Simulation steuern.
+            \item Einstellungen im linken Bereich:
+                \begin{itemize}
+                    \item Numerik:
+                    \begin{itemize}
+                        \item \textbf{Zeitschritt:} Schrittweite, in der die neuen Positionen berechnet werden.
+                        \item \textbf{Rechenverfahren:} Art der numerischen Lösungsmethode:
+                        \begin{itemize}
+                            \item Euler: Euler Verfahren; simple Methode; feinerer Zeitschritt notwendig.
+                            \item RK4: Runge Kutta 4. Ordnung; komplexere Methode; größerer Zeitschritt möglich.
+                        \end{itemize}
+                    \end{itemize}
+                    \item Grafik:
+                    \begin{itemize}
+                    \item \textbf{Ansicht zurücksetzen:} Setzt die rechte Seite auf den Koordinatenursprung.
+                    \item \textbf{Objekt verfolgen:} Hier kannst du auswählen, ob das Koordinatensystem sich mit einem Objekt mit bewegen soll.
+                    (Mit "`Strg+g"' kannst du die Gitterlinien entfernen oder wieder hinzufügen.)
+                    \end{itemize}
+                    \item \textbf{Objekte:} Hier kannst du einstellen, mit welchen Himmelskörpern gerechnet werden soll. Du kannst aus voreingestellten Himmelskörpern wählen oder dir eigene erstellen. 
+                    Mit "`+"' fügst du ein Objekt hinzu, mit "`{\sffamily x}"' entfernst du es aus der Berechnung, solange die Simulation pausiert ist.\\
+                    Über das Feld "`\textbf{Konfiguration laden}"' kannst du voreingestellte Sets an Himmelskörpern auswählen. Dabei werden alle aktuell erstellten Objekte entfernt, bevor die neuen hinzugefügt werden.
+                \end{itemize}
+            \item Auf der nächsten Seite findest du eine kurze Beschreibung des rechten Bereichs.
+            \end{itemize}
+            \newpage
+            \begin{itemize}
+            \item Rechter Bereich:  
+                Die Achsen sind in der Einheit "`Meter"' angegeben. 
+                Du kannst in diesem Fenster mit dem Mausrad zoomen (alternativ mit "`+"' und "`-"') und durch Klicken und Ziehen die Karte bewegen (alternativ über die Pfeiltasten).
+                Oben links werden die vergangenen Tage angezeigt. Wenn du die Anzeige der Tage auswählst, kannst du mit dem Mausrad durch die vergangenen Tage navigieren (halte "`Strg"' gedrückt, um schneller zu navigieren). 
+                Klicke in den Rest des Anzeigebereichs, um wieder mit dem Mausrad zu zoomen. 
+                Du kannst die Position der Himmelskörper auch durch Klicken und Ziehen verändern. Sie behalten dabei ihre Geschwindigkeit. 
+                Versehentliches verschieben lässt sich mit "`Strg+z"' rückgängig machen.
+        \end{itemize}
+        
+        \vspace{1cm}
+        \begin{center}
+        {\large\textbf{\sffamily Bei Fragen oder Problemen stehen wir dir gern zur Verfügung.}}\\[2cm]
+        \end{center}
+        \vfill
+        \begin{minipage}{0.45\textwidth}
+            \centering
+            \noindent\textbf{Besuche gerne unsere \href{https://physik.rptu.de/ags/rethfeld/lehre-1/physik-im-weltall}{Homepage}, wenn dir dieser Workshop gefällt. Dort findest du das Programm zum selbst installieren.\hphantom{p}\\[.5cm]}
+            \qrcode[height=2cm]{https://physik.rptu.de/ags/rethfeld/lehre-1/physik-im-weltall}
+        \end{minipage}
+        \hfil
+        \begin{minipage}{0.45\textwidth}
+            \centering
+            %\vspace{1cm}
+            \noindent\textbf{Dir gefällt es hier sehr gut? Dann schreib dich ein für ein Physik-Studium an der RPTU.\\
+            \url{https://physik.rptu.de/studium}\\[.5cm]}
+            \qrcode[height=2cm]{https://physik.rptu.de/studium}
+        \end{minipage}
+        
+
+    \end{document}

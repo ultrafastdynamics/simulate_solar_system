@@ -1,5 +1,6 @@
 #pragma once
 
+#include "body_history.hpp"
 #include <QMainWindow>
 #include <QWidget>
 #include <QString>
@@ -33,13 +34,12 @@ class QTCentralWidget;
 class QTObjectArea;
 class QTObjectBox;
 class BodyNameBox;
+class BodyNumberInput;
 class QTBox;
 class QCPItemPixmap;
 class QTPlotframe;
 class Simulation;
 class Object;
-class BodyHistory;
-struct BodyRow;
 class QShortcut;
 
 // reimplement DoubleSpinBox to select text on focus
@@ -73,20 +73,26 @@ class QTWindow : public QMainWindow
 
     private:
     void changeEvent(QEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
     void retranslateUi();
+    void confirmRestoreDefaults();
+    void savePlotScreenshot();
     QTranslator german_text_;
     QTranslator qt_german_text_;
     bool german_ = false;
     QToolBar* toolbar_;
-    QAction* reset_;
+    QAction* restore_defaults_;
     QAction* dark_mode_;
+    QAction* full_screen_;
+    QAction* screenshot_;
     QAction* language_;
     QLabel* speed_label_;
     QTCentralWidget* central_widget_;
     const QPalette light_palette_;
     const QString light_stylesheet_;
+    QString light_style_name_;
     QAction* start_;
-    QAction* restart_;
+    QAction* reset_simulation_;
     QAction* back_to_latest_;
     bool is_paused_{false};
     bool sim_active_ = false;
@@ -108,6 +114,7 @@ class QTCentralWidget : public QWidget
     bool finishBodyEdit();
     bool incompleteBodyEdit() const { return incomplete_edit_; }
     void backToLatest();
+    void resetSimulation();
     QDoubleSpinBox* getDaysPerUpdateBox();
     QTPlotframe* plotframe_;
 
@@ -143,13 +150,18 @@ class QTCentralWidget : public QWidget
     void recordObjectEdit();
     void resetObjectUndo();
     void undoObjectEdit();
+    void undoCommittedDrag();
+    void commitDragUndo();
+    void restartSolverFromHistory();
     struct ObjectEdit;
     std::vector<ObjectEdit> object_edits_;
+    std::vector<BodyHistory::SavedFrame> drag_undo_;
     QLabel* object_hint_;
     QElapsedTimer object_refresh_;
     bool incomplete_edit_ = false;
     void createSolver(const std::vector<Object>& objects);
     void resetTimestepForConfig();
+    std::vector<Object> resetSetupHistory(bool keep_view);
     void updateTimer();
     void updateBodyControls();
     void resetView();
@@ -181,10 +193,13 @@ class QTObjectArea : public QTableWidget
 
     public:
     QTObjectArea(QWidget* parent = nullptr);
-    std::vector<Object> generateObjects();
+    QSize sizeHint() const override;
+    std::vector<Object> generateObjects(int& followNumber);
     void resetObjects();
+    void unlockNegativeMasses();
     void clearEntries();
     void createObject(std::string content);
+    bool numberDuplicateNames();
     void save(std::string filename) const;
     void showFrame(const BodyHistory& history, bool paused);
     void showSetup();
@@ -210,10 +225,14 @@ class QTObjectArea : public QTableWidget
     BodyNameBox* installFrameNameBox(int row, const QString& name);
     void clearFrameRows();
     bool playback_ = false;
+    BodyNumberInput* mass_input_;
     bool paused_ = false;
     void createInitialObjects();
     void removeEntry(uint id);
-    void watchEdits(QWidget* widget);
+    void watchEdits(QWidget* widget, int row);
+    void watchNameEdits(BodyNameBox* name, int row);
+    QString rowName(int row) const;
+    bool numberDuplicateName(int row);
     // void fillBoxes(uint id, QString text);
     static uint getID(){static uint id=0; return id++;};
     std::vector<QTObjectBox*> entries_;

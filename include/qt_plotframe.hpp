@@ -11,6 +11,7 @@
 #include <QString>
 #include <QColor>
 #include <QVector>
+#include <QTimer>
 #include <QDir>
 #include <fstream>
 
@@ -39,13 +40,17 @@ class QTPlotframe : public QFrame
 
     void update(const std::vector<double>& state, const std::vector<double>& trajectory);
 
-    void resetHistory(const std::vector<Object>& objects, bool keep_view = false);
-    void setBodyDraggingEnabled(bool enabled);
+    void resetHistory(const std::vector<Object>& objects, bool keep_view = false, int followNumber = -1);
+    bool isDraggingBody() const { return body_drag_.has_value(); }
+    void cancelBodyDrag();
+    void stagePlaybackMove(int number, const QPointF& position);
+    void restoreFrame(const BodyHistory::SavedFrame& saved);
     const BodyHistory& history() const { return history_; }
     void stageRows(const std::vector<BodyRow>& rows);
     int newBodyNumber() { return history_.newBodyNumber(); }
     void setIncompleteRow(bool incomplete) { incomplete_row_ = incomplete; }
-    void commitFrame();
+    void showFullHistory();
+    bool resumeFromCurrentFrame(); // Returns true if the solver needs to restart at this frame.
 
     void setStepsPerTrajectoryUpdate(unsigned int steps);
 
@@ -64,9 +69,11 @@ class QTPlotframe : public QFrame
     void toggleGrid();
     void setGridVisible();
     int followIndex() const { return follow_index_; }
+    int followNumber() const;
 
     void resetView();
     void showLatest();
+    void rewindToStart();
 
     private slots:
 
@@ -114,8 +121,13 @@ class QTPlotframe : public QFrame
     void keepAspectRatio(const QSize& plot_size);
     QSizeF minimumViewSize() const;
     void scrollHistory(int steps_back);
-    void syncBodyItems();
-    void renderFrame(bool append);
+    void showSelectedFrame();
+    void syncBodyItems(int followNumber);
+    enum class RenderMode { Full, Append, Preview };
+    void renderFrame(RenderMode mode = RenderMode::Full);
+    void drawHistory(RenderMode mode);
+    QTimer scrub_detail_timer_;
+    bool history_sampled_ = false;
     void updateDayLabel();
     void changeEvent(QEvent* event) override;
     void clearBodyItems();
@@ -127,9 +139,7 @@ class QTPlotframe : public QFrame
         QPointF origin;
         bool moving = false;
     };
-    bool body_dragging_enabled_ = true;
     std::optional<BodyDrag> body_drag_;
-    void cancelBodyDrag();
     int bodyAt(const QPoint& pixel) const;
     bool handleBodyMouse(QMouseEvent* event);
     QPointF dragPosition(const QPoint& pixel) const;

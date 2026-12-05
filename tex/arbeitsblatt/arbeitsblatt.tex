@@ -26,40 +26,17 @@
 \newcolumntype{J}[1]{>{\justifying\arraybackslash}p{#1}}
 %\usepackage[amssymb, textstyle]{SIunits}
 \geometry{top=25mm,bottom=25mm,left=25mm,right=25mm}
-\pagestyle{empty}
 \title{Physik im Weltall -- Computersimulation von Planetenbewegungen}
 \date{}
 \begin{document}
 \begin{center}
-    {\huge\textbf{\sffamily Physik im Weltall:\\ Computersimulation von Planetenbewegungen}\\[1cm]}
+    {\huge\textbf{\sffamily Physik im Weltall:\\ Computersimulation von Planetenbewegungen}\\[1cm]Arbeitshinweise\\[1cm]}
 \end{center}
-%Diese Simulation erlaubt das Erstellen von Himmelskörpern und die Berechnung ihrer durch Gravitation verbundenen Bewegungen.
-Diese Simulation berechnet die Bewegung von durch Gravitation verbundenen Himmelskörpern.
-Dabei werden die Himmelskörper als Punktmassen\footnote{Die Annahme, dass die gesamte Masse der Himmelskörper in einem Punkt  konzentriert ist, vereinfacht die Rechnungen, ohne die Ergebnisse zu verfälschen.} angenommen, deren Wechselwirkungen allein durch die Gravitationskraft bestimmt werden.
-%Ziel ist es, sowohl die Keplerschen Gesetze zu begreifen als auch die Gravitationskraft zu verstehen. \\
-Um die Planetenbewegungen im Sonnensystem zu simulieren, werden numerische Methoden\footnote{Numerische Methoden sind Rechenverfahren, mit denen man Näherungslösungen für mathematische Probleme findet, die man nicht exakt ausrechnen kann. Dabei lässt man einen Computer viele einfache Rechnungen Schritt für Schritt durchführen, bis ein ausreichend genaues Ergebnis entsteht.} zur Lösung der Bewegungsgleichung angewandt.
-Diese Anleitung besteht aus vier Teilen mit Arbeitshinweisen, die unabhängig voneinander bearbeitet werden können. Auf der letzten Seite findest du eine kurze Übersicht über die Bedienelemente der Simulation.
-% \begin{center}
-%     {\huge\textbf{\sffamily Physik im Weltall:\\ Computersimulation von Planetenbewegungen}}\\[.75cm]
-%         {\Large\textbf{\sffamily Arbeitshinweise}}
-% \end{center}
-
-        %Kommt gerne auf uns zu, wenn ihr über bestimmte Aufgaben mit uns diskutieren möchtet.\\
-        % \subsection*{Teste die Numerik}
-        % Unser Programm erlaubt die Auswahl von zwei verschiedenen Lösungsverfahren:\\
-        % Dem sehr simplen Euler Verfahren und dem komplexeren Runge Kutta 4 (RK4).\\
-
-        % \noindent	Wähle Konfiguration "`sun\_earth"', Verfahren "`Euler"' und einen Zeitschritt von $3$ Tagen.
-        %     \begin{itemize}
-        %         \item Beobachte die Bahn der Erde. Was passiert, wenn du den Zeitschritt kleiner machst oder die Methode auf "`RK4"' umstellst? 
-        %         \item Kannst du erklären, warum die Bahn bei den gegebenen Einstellungen so aussieht?
-        %         \item Welche Vor- und Nachteile haben die verschiedenen Zeitschritte und Lösungsverfahren?
-        %     \end{itemize}
         \subsection*{Teil 1: Die Keplerschen Gesetze}
         % Bereits im $17$. Jhd. wurde die Bewegung von Planeten beschrieben. Der erste, der eine genaue Beschreibung der Planetenbahnen geben konnte war Johannes Kepler. Aus den Daten seines Vorgängers konnte er $3$ Gesetze über die Bewegungen der Himmelskörper erschließen. 
         Seit Jahrhunderten beobachten Menschen den Himmel und fragen sich, warum sich die Planeten so bewegen, wie sie es tun. Lange Zeit galten ihre Bahnen als geheimnisvoll und unregelmäßig. Erst Johannes Kepler erkannte zu Beginn des $17$. Jahrhunderts, dass sich hinter diesen Bewegungen klare mathematische Gesetzmäßigkeiten verbergen. Durch sorgfältige Auswertung von Beobachtungsdaten gelang es ihm, einfache Regeln zu formulieren, mit denen sich die Planetenbewegungen erstaunlich genau beschreiben lassen.
         \subsubsection*{Zum Ersten Keplerschen Gesetz}
-        \noindent Wähle die Konfiguration \glqq sun\_earth\grqq{}
+        \noindent Wähle die Konfiguration \glqq Sonne und Erde\grqq{}
         \begin{itemize}
           \item Berechne die Geschwindigkeit, mit der sich die Erde um die Sonne dreht. Hierzu darfst du annehmen, dass es sich bei der Bahn der Erde um eine Kreisbahn handelt. Verwende dazu: Masse der Erde $m_E=5,970\cdot 10^{24}$\,kg, Masse der Sonne $m_S = 1,990 \cdot 10^{30}$\,kg, Abstand zwischen Erde und Sonne $d_{E,S} = 1,5214 \cdot 10^{11}$\,m und Gravitationskonstante $G=6,6743 \cdot 10^{-11}\,$m$^3$/kg/s$^2$. \\
             \textit{\uline{Anforderungen:} Gravitationsgesetz, Zentrifugalkraft, Äquivalenzumformungen}
@@ -67,9 +44,9 @@ Diese Anleitung besteht aus vier Teilen mit Arbeitshinweisen, die unabhängig vo
             Überlege, warum für eine stabile Kreisbahn eine Startgeschwindigkeit der Erde ungleich null angegeben werden muss. Was geschieht, wenn die Startgeschwindigkeit $v_0=0$\,m/s ist?\,\footnote{Wenn sich in der Simulation zwei Himmelskörper zu nahe kommen, werden diese aufgrund der numerischen Fehler zu stark beschleunigt.}
             \item Die tatsächliche Geschwindigkeit der Erde beträgt $v_E = 29\,290$\,m/s. Lasse die Simulation mit dieser oder deiner berechneten Geschwindigkeit laufen. Vollführt die Erde die erwartete Kreisbahn?
             \item Verändere die Startgeschwindigkeit der Erde.\\Beschreibe, wie sich die Planetenbahn verändert. 
-            \item Verändere außerdem die Masse der Erde. Was kannst du beobachten? Um die Bewegungen von zwei gleich schweren Körpern zu beobachten, betrachte: \glqq two\_suns\grqq{}. 
+            \item Verändere außerdem die Masse der Erde. Was kannst du beobachten? Um die Bewegungen von zwei gleich schweren Körpern zu beobachten, betrachte die Konfiguration: \glqq Zwei Sonnen\grqq{}. 
         \end{itemize}
-
+\newpage
         \subsubsection*{Information: Gärtnerkonstruktion von Ellipsen}
         Sollen im Gartenbau elliptische Beete angelegt werden, so wird dort wie folgt vorgegangen:
         \begin{itemize}
@@ -130,7 +107,7 @@ Diese Anleitung besteht aus vier Teilen mit Arbeitshinweisen, die unabhängig vo
         %\normalsize
 
         \subsubsection*{Zum Zweiten Keplerschen Gesetz}
-        \noindent Wähle die Konfiguration \glqq sun\_catches\_planet\grqq{}.
+        \noindent Wähle die Konfiguration \glqq Sonne fängt Planeten ein\grqq{}.
         \begin{itemize}
             \item Beschreibe die Bewegung der voreingestellten Körper.\\Welche Größe verhält sich hier unerwartet?
             %\item Stelle Vermutungen an, welche Größe hier Konstant bleiben könnte. \textcolor{red}{zu komplex!?}
@@ -141,7 +118,7 @@ Diese Anleitung besteht aus vier Teilen mit Arbeitshinweisen, die unabhängig vo
         \newpage
 
         \subsubsection*{Zum Dritten Keplerschen Gesetz}
-        Betrachte für verschiedene Planeten die Umlaufzeit um die Sonne. Passe dazu die schon vorher genutzte Konfiguration \glqq sun\_earth\grqq{} an, in dem du die Erde entfernst und einen der anderen Planeten hinzufügst. Entnimm der Simulation:
+        Betrachte für verschiedene Planeten die Umlaufzeit um die Sonne. Passe dazu die schon vorher genutzte Konfiguration \glqq Sonne und Erde\grqq{} an, in dem du die Erde entfernst und einen der anderen Planeten hinzufügst. Entnimm der Simulation:
         \begin{itemize}
             \item Die Umlaufdauer $T$ der einzelnen Planeten in Tagen und
             \item die Größe der großen Halbachse $a$ in Meter. \\
@@ -182,7 +159,7 @@ Diese Anleitung besteht aus vier Teilen mit Arbeitshinweisen, die unabhängig vo
         \subsection*{Zwei-Körper-Problem}
         Die Bewegung von zwei Massen, die sich unter dem Einfluss einer zentralen Kraft befinden (z.B. der Gravitationskraft), kann mathematisch exakt vorhergesagt werden.
         Kleine Änderungen an den Startpositionen und -geschwindigkeiten der Massen führen zu kleinen Änderungen der Bewegungskurve. Solche Bahnen werden "`stabil"' genannt.
-        Mit den Konfigurationen "`sun\_earth"', "`two\_suns"' und "`sun\_catches\_planet"' kannst du die Bewegung von verschiedenen Zwei-Körper-Problemen untersuchen.
+        Mit den Konfigurationen "`Sonne und Erde"', "`Zwei Sonnen"' und "`Sonne fängt Planeten ein"' kannst du die Bewegung von verschiedenen Zwei-Körper-Problemen untersuchen.
         
     \begin{itemize}
         \item Wie unterscheiden sich die verschiedenen Bahnen? 
@@ -193,7 +170,7 @@ Diese Anleitung besteht aus vier Teilen mit Arbeitshinweisen, die unabhängig vo
         Jetzt weißt du, wie sich zwei Körper unter Einfluss der Gravitation bewegen. Du sollst dir hier anschauen, ob sich bei hinzufügen eines dritten Körpers etwas an den Bewegungen ändert.
         %Lade die Konfiguration \glqq three\_body\grqq{}. 
         \begin{itemize}
-            \item Lade die Konfiguration \glqq three\_body\grqq{}. Verändere die Parameter der Himmelskörper und beobachte, wie sich die Bahnen verändern. Vergleiche das Verhalten mit den Bahnen beim Zwei-Körper-Problem. Welche qualitativen Unterschiede ergeben sich?
+            \item Lade die Konfiguration \glqq Dreikörpersystem\grqq{}. Verändere die Parameter der Himmelskörper und beobachte, wie sich die Bahnen verändern. Vergleiche das Verhalten mit den Bahnen beim Zwei-Körper-Problem. Welche qualitativen Unterschiede ergeben sich?
         \end{itemize}
 
         \noindent Vervollständige den Satz:\\
@@ -201,14 +178,14 @@ Diese Anleitung besteht aus vier Teilen mit Arbeitshinweisen, die unabhängig vo
         Deshalb nennt man Drei-Körper-Probleme auch "`instabil"'. Nur in wenigen Ausnahmefällen haben diese, wie die Zwei-Körper-Probleme, stabile Bahnen.
 
         \begin{itemize}
-            \item Lade die Konfiguration "`sun\_earth\_moon"'. Vergleiche die Geschwindigkeitskurven von Erde und Mond, die unten links im Graphen angezeigt sind. Was fällt dir auf? Hast du eine Erklärung?
+            \item Lade die Konfiguration "`Sonne, Erde und Mond"'. Vergleiche die Geschwindigkeitskurven von Erde und Mond, die unten links im Graphen angezeigt sind. Was fällt dir auf? Hast du eine Erklärung?
             (Tipp: Stelle ein, dass das Koordinatensystem der Erde folgt. Die Tastenkombination "`Strg+g"' deaktiviert das Gitter.)
         \end{itemize}
 
         \newpage
 
         \subsection*{Teil 3: Sonnensystem}
-        Lade die Konfiguration "`solar\_system"'.
+        Lade die Konfiguration "`Sonnensystem"'.
         \begin{itemize}
             \item Beobachte die Bewegung der Sonne. Wodurch wird diese hauptsächlich beeinflusst? 
         \end{itemize}
@@ -222,7 +199,7 @@ Diese Anleitung besteht aus vier Teilen mit Arbeitshinweisen, die unabhängig vo
         \qrcode[height=1.5cm]{https://www.fr.de/wissen/simulationen-aus-deutschland-zeigen-planet-koennte-etwas-ganz-anderes-sein-zr-93300641.html}
         \end{flushright}
 
-        \noindent Die Konfiguration "`solar\_system\_disturbed"' erstellt ein solches Sonnensystem mit zweiter Sonne.
+        \noindent Die Konfiguration "`Gestörtes Sonnensystem"' erstellt ein solches Sonnensystem mit zweiter Sonne.
         Im Gegensatz zu der Sonne, die unser Sonnensystem vor Milliarden von Jahren besucht haben könnte, beeinflusst diese zweite Sonne das Sonnensystem um ein Vielfaches stärker.
         \begin{itemize}
             \item Beobachte die Bewegung der Himmelskörper. Erkläre, warum manche Himmelskörper das Sonnensystem verlassen.
@@ -255,61 +232,5 @@ Diese Anleitung besteht aus vier Teilen mit Arbeitshinweisen, die unabhängig vo
             \url{https://physik.rptu.de/studium}\\[.5cm]}
             \qrcode[height=2cm]{https://physik.rptu.de/studium}
         \end{minipage}
-        
-
-
-        \newpage
-        % Erklärung!!!
-
-        \begin{center}
-        {\Large\textbf{\sffamily Erklärung der Programmbestandteile}}\\[.5cm]
-        \end{center}
-    %\section*{Wichtige Befehle}
-        \lstset{basicstyle=\texttt, tabsize=2, morekeywords=Programmname, keywordstyle=\textsc}% backgroundcolor=\color{yellow!15!white}, frame=single}
-
-        \begin{itemize}[leftmargin=*]
-            \setlength\itemsep{0em}
-            \item Zahlen sind in englischer, wissenschaftlicher Notation angegeben: $149,6\cdot10^9 = 149.6\mathrm{e}9$ %\textbf{\color{red}Wichtiger Hinweis:}
-            \item Im linken Bereich der grafischen Oberfläche kannst du diverse Einstellungen vornehmen und die Geschwindigkeiten der Himmelskörper während der Simulation ablesen.
-            \item Im rechten Bereich der grafischen Oberfläche kannst du die Himmelskörper verfolgen.
-            \item In der oberen Leiste kannst du rechts die Simulation steuern.
-            \item Einstellungen im linken Bereich:
-                \begin{itemize}
-                    \item Numerik:
-                    \begin{itemize}
-                        \item \textbf{Zeitschritt:} Schrittweite, in der die neuen Positionen berechnet werden.
-                        \item \textbf{Rechenverfahren:} Art der numerischen Lösungsmethode:
-                        \begin{itemize}
-                            \item Euler: Euler Verfahren; simple Methode; feinerer Zeitschritt notwendig.
-                            \item RK4: Runge Kutta 4. Ordnung; komplexere Methode; größerer Zeitschritt möglich.
-                        \end{itemize}
-                    \end{itemize}
-                    \item Grafik:
-                    \begin{itemize}
-                    \item \textbf{Ansicht zurücksetzen:} Setzt die rechte Seite auf den Koordinatenursprung.
-                    \item \textbf{Flugbahnen anzeigen:} Wenn einer dieser Haken gesetzt ist, bekommst du die Flugbahn der Himmelskörper angezeigt.
-                    \item \textbf{Objekt verfolgen:} Hier kannst du auswählen, ob das Koordinatensystem sich mit einem Objekt mit bewegen soll.
-                    (Mit "`Strg+g"' kannst du die Gitterlinien entfernen oder wieder hinzufügen.)
-                    \end{itemize}
-                    \item \textbf{Objekte:} Hier kannst du einstellen, mit welchen Himmelskörpern gerechnet werden soll. Du kannst aus voreingestellten Himmelskörpern wählen oder dir eigene erstellen. 
-                    Mit "`+"' fügst du ein Objekt hinzu, mit "`{\sffamily x}"' entfernst du es aus der Berechnung, solange die Simulation pausiert ist.\\
-                    Über das Feld "`\textbf{Konfiguration laden}"' kannst du voreingestellte Sets an Himmelskörpern auswählen. Dabei werden alle aktuell erstellten Objekte entfernt, bevor die neuen hinzugefügt werden.
-                \end{itemize}
-            \item Rechter Bereich:  
-                Die Achsen sind in der Einheit "`Meter"' angegeben. 
-                Du kannst in diesem Fenster mit dem Mausrad zoomen (alternativ mit "`+"' und "`-"') und durch Klicken und Ziehen die Karte bewegen (alternativ über die Pfeiltasten).
-                Oben links werden die vergangenen Tage angezeigt. Wenn du die Anzeige der Tage auswählst, kannst du mit dem Mausrad durch die vergangenen Tage navigieren (halte "`Strg"' gedrückt, um schneller zu navigieren). 
-                Klicke in den Rest des Anzeigebereichs, um dich wieder normal zu bewegen. 
-                Wenn die Simulation pausiert ist, kannst du die Position der Himmelskörper auch durch Klicken und Ziehen verändern. Sie behalten dabei ihre Geschwindigkeit. 
-                Versehentliches verschieben lässt sich mit "`Strg+z"' rückgängig machen.
-
-            \item Funktion der oberen Leiste:
-                \begin{itemize}
-                    \item \textbf{Einstellungen zurücksetzen:} Setzt alle Einstellungen auf die Starteinstellungen zurück.
-                    \item \textbf{Start/Pause/Fortsetzen:} Kann auch über die Leertaste gesteuert werden. Wenn du in die Vergangenheit navigiert oder Objekte verändert hast, springt "`\textbf{Zum aktuellen Stand}"' zum letzten berechneten Schritt.
-                    \item \textbf{Simulationsgeschwindigkeit:} Bestimmt die Geschwindigkeit in der die Simulation abgespielt wird (entspricht ungefähr der Anzahl von Tagen, die pro Sekunde simuliert werden).
-                \end{itemize}
-        \end{itemize}
-        
 
     \end{document}

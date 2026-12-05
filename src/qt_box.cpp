@@ -1,6 +1,7 @@
 #include "qt_box.hpp"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <QEvent>
 
 QTBox::QTBox(double start, uint decimals, double min, double max, QWidget* parent)
@@ -46,7 +47,9 @@ QValidator::State BodyNumberInput::validate(QString& text, int& pos) const
     // Qt reports numeric overflow as infinity with ok == false (e.g. 1e999).
     bool ok;
     const double number = locale().toDouble(input, &ok);
-    return !ok && std::isinf(number) ? Acceptable : state;
+    if(!ok && std::isinf(number) && (number > 0. || bottom() < 0.))
+        return Acceptable;
+    return state;
 }
 
 double BodyNumberInput::boundedValue(const QString& text) const
@@ -76,4 +79,19 @@ MotionBox::MotionBox(double limit) : QTBox(0., BodyNumberInput::decimalsShown, -
 double MotionBox::valueFromText(const QString& text) const
 {
     return input_->boundedMotionText(text).toDouble();
+}
+
+MassBox::MassBox() : QTBox(1e22, 3, -BodyNumberInput::massLimit, BodyNumberInput::massLimit)
+{
+    // Keep the storage range signed so loading a saved configuration preserves its mass.
+    input_->setBottom(0.);
+    connect(this, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double mass) {
+        setReadOnly(input_->bottom() == 0. && mass < 0.);
+    });
+}
+
+void MassBox::unlockNegativeMasses()
+{
+    input_->setBottom(-std::numeric_limits<double>::infinity());
+    setReadOnly(false);
 }

@@ -10,9 +10,17 @@
 #include "ioparser.hpp"
 
 #include <QGridLayout>
+#include <QHeaderView>
+#include <QScrollBar>
+#include <QSplitter>
 #include <QDataStream>
 #include <QPersistentModelIndex>
+#include <QSet>
 #include <QSignalBlocker>
+#include <QMessageBox>
+#include <QDateTime>
+#include <QFileDialog>
+#include <QSaveFile>
 #include <QToolBar>
 #include <QAction>
 #include <QApplication>
@@ -32,12 +40,15 @@
 #include <QDoubleSpinBox>
 #include <QLineEdit>
 #include <QShortcut>
+#include <QStyle>
 #include <QKeyEvent>
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <optional>
+#include <set>
 
 #define STR_EQUAL 0
 
@@ -142,11 +153,16 @@ public:
 class MassDelegate : public QStyledItemDelegate
 {
 public:
-    using QStyledItemDelegate::QStyledItemDelegate;
+    MassDelegate(BodyNumberInput* input, QObject* parent) : QStyledItemDelegate(parent), input_(input) {}
 
-    QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem&, const QModelIndex&) const override
+    QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem&, const QModelIndex& index) const override
     {
-        return bodyNumberEditor(parent, BodyNumberInput::massLimit);
+        if(input_->bottom() == 0. && index.data(Qt::UserRole).toDouble() < 0.)
+            return nullptr;
+
+        auto* edit = new QLineEdit(parent);
+        edit->setValidator(input_);
+        return edit;
     }
 
     void setModelData(QWidget* editor, QAbstractItemModel* model, const QModelIndex& index) const override
@@ -155,10 +171,12 @@ public:
         if(!edit->isModified() || !edit->hasAcceptableInput())
             return;
 
-        const auto* input = static_cast<const BodyNumberInput*>(edit->validator());
-        const double mass = input->boundedValue(edit->text());
-        model->setData(index, input->locale().toString(mass, 'g', QLocale::FloatingPointShortest));
+        const double mass = input_->boundedValue(edit->text());
+        model->setData(index, input_->locale().toString(mass, 'g', QLocale::FloatingPointShortest));
     }
+
+private:
+    BodyNumberInput* input_;
 };
 
 class MotionDelegate : public QStyledItemDelegate
@@ -259,17 +277,28 @@ QTWindow::QTWindow(QWidget *parent)
     toolbar_ = addToolBar(QString());
     toolbar_->setFloatable(false);
     toolbar_->setMovable(false);
-    reset_ = toolbar_->addAction(QString());
+    restore_defaults_ = toolbar_->addAction(QString());
+    connect(restore_defaults_, &QAction::triggered, this, &QTWindow::confirmRestoreDefaults);
     dark_mode_ = toolbar_->addAction(QString());
     dark_mode_->setCheckable(true);
     dark_mode_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
     dark_mode_->setAutoRepeat(false);
     connect(dark_mode_, &QAction::toggled, this, &QTWindow::setDarkMode);
-    dark_mode_->setChecked(true);
     language_ = toolbar_->addAction(QString());
     connect(language_, &QAction::triggered, this, [this]() {
         setGerman(!german_);
     });
+    full_screen_ = toolbar_->addAction(QString());
+    full_screen_->setCheckable(true);
+    full_screen_->setShortcut(QKeySequence(Qt::Key_F11));
+    full_screen_->setAutoRepeat(false);
+    connect(full_screen_, &QAction::triggered, this, [this]() {
+        setWindowState(windowState() ^ Qt::WindowFullScreen);
+    });
+    screenshot_ = toolbar_->addAction(QString());
+    screenshot_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_P));
+    screenshot_->setAutoRepeat(false);
+    connect(screenshot_, &QAction::triggered, this, &QTWindow::savePlotScreenshot);
     QWidget* empty = new QWidget();
     empty->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
     toolbar_->addWidget(empty);
@@ -278,8 +307,8 @@ QTWindow::QTWindow(QWidget *parent)
     back_to_latest_->setVisible(false);
     connect(back_to_latest_, &QAction::triggered, central_widget_, &QTCentralWidget::backToLatest);
     toolbar_->addSeparator();
-    restart_ = toolbar_->addAction(QString());
-    restart_->setEnabled(false);
+    reset_simulation_ = toolbar_->addAction(QString());
+    reset_simulation_->setEnabled(false);
     toolbar_->addSeparator();
     speed_label_ = new QLabel();
     toolbar_->addWidget(speed_label_);
@@ -294,18 +323,15 @@ QTWindow::QTWindow(QWidget *parent)
 
     // connect(start_, &QAction::triggered, central_widget_, &QTCentralWidget::run);
     connect(start_, &QAction::triggered, this, &QTWindow::onStartPause);
-    connect(reset_, &QAction::triggered, central_widget_, &QTCentralWidget::resetSettings);
     connect(central_widget_->plotframe_, &QTPlotframe::historyScrolled, this, [this]() {
-        if(sim_active_ && !is_paused_)
+        if(sim_active_)
         {
-            togglePause();
+            if(!is_paused_)
+                central_widget_->stop();
+            is_paused_ = true;
+            central_widget_->showPausedFrame(); // The plot draws the newly selected frame.
         }
-        else
-        {
-            if(sim_active_ && is_paused_)
-                central_widget_->showPausedFrame();
-            updateStartButton();
-        }
+        updateStartButton();
     });
     connect(central_widget_, &QTCentralWidget::bodyEditsChanged, this, &QTWindow::updateStartButton);
     connect(central_widget_, &QTCentralWidget::simulationAborted, this, [this]() {
@@ -313,12 +339,10 @@ QTWindow::QTWindow(QWidget *parent)
         is_paused_ = false;
         updateStartButton();
     });
-    connect(restart_, &QAction::triggered, this, [this]() {
-        run();
-        central_widget_->plotframe_->resetView();
-    });
+    connect(reset_simulation_, &QAction::triggered, central_widget_, &QTCentralWidget::resetSimulation);
 
     setCentralWidget(central_widget_);
+    dark_mode_->setChecked(true);
     central_widget_->setFocus();
 
     retranslateUi();
@@ -358,21 +382,74 @@ void QTWindow::changeEvent(QEvent* event)
     QMainWindow::changeEvent(event);
     if(event->type() == QEvent::LanguageChange)
         retranslateUi();
+    else if(event->type() == QEvent::WindowStateChange)
+        full_screen_->setChecked(isFullScreen());
+}
+
+void QTWindow::keyPressEvent(QKeyEvent* event)
+{
+    if(isFullScreen() && event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier)
+    {
+        setWindowState(windowState() & ~Qt::WindowFullScreen);
+        event->accept();
+        return;
+    }
+    QMainWindow::keyPressEvent(event);
 }
 
 void QTWindow::retranslateUi()
 {
     setWindowTitle(tr("Physics in Space – Rethfeld Group, RPTU University Kaiserslautern-Landau"));
     toolbar_->setWindowTitle(tr("Main toolbar"));
-    reset_->setText(tr("Reset settings"));
+    restore_defaults_->setText(tr("Restore defaults"));
     dark_mode_->setText(tr("Dark mode"));
+    full_screen_->setText(tr("Full screen"));
+    full_screen_->setToolTip(tr("Toggle full screen (F11). Press Esc to exit."));
+    screenshot_->setText(tr("Screenshot"));
+    screenshot_->setToolTip(tr("Save the current plot as a PNG (%1)").arg(screenshot_->shortcut().toString(QKeySequence::NativeText)));
     language_->setText(german_ ? QStringLiteral("English") : QStringLiteral("Deutsch"));
     language_->setToolTip(tr("Change language"));
-    restart_->setText(tr("Restart"));
+    reset_simulation_->setText(tr("Reset simulation"));
+    reset_simulation_->setToolTip(tr("Pause at day 0 with each remaining object at its starting position and velocity"));
     back_to_latest_->setText(tr("Back to latest"));
     back_to_latest_->setToolTip(tr("Discard pending edits and show the latest calculated frame"));
     speed_label_->setText(tr("Simulation speed:"));
     updateStartButton();
+}
+
+void QTWindow::savePlotScreenshot()
+{
+    // Capture before the file dialog opens, while the selected frame is still on screen.
+    const QPixmap frame = central_widget_->plotframe_->getPlot()->grab();
+    QFileDialog dialog(this, tr("Save plot screenshot"));
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setNameFilter(tr("PNG image (*.png)"));
+    dialog.setDefaultSuffix(QStringLiteral("png"));
+    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+    dialog.selectFile(QStringLiteral("kepler-%1.png").arg(stamp));
+    if(dialog.exec() != QDialog::Accepted)
+        return;
+
+    QSaveFile file(dialog.selectedFiles().first());
+    if(!file.open(QIODevice::WriteOnly) || !frame.save(&file, "PNG") || !file.commit())
+        QMessageBox::warning(this, dialog.windowTitle(), tr("Could not save the image to %1.").arg(file.fileName()));
+}
+
+void QTWindow::confirmRestoreDefaults()
+{
+    QMessageBox dialog(QMessageBox::Question, tr("Restore defaults"),
+                       tr("Replace the current setup and simulation settings with the Sun–Earth defaults?"),
+                       QMessageBox::NoButton, this);
+    if(sim_active_)
+        dialog.setInformativeText(tr("The current run and its history will be discarded."));
+
+    auto* restore = dialog.addButton(tr("Restore defaults"), QMessageBox::DestructiveRole);
+    auto* cancel = dialog.addButton(tr("Cancel"), QMessageBox::RejectRole);
+    dialog.setDefaultButton(cancel);
+    dialog.setEscapeButton(cancel);
+    dialog.exec();
+    if(dialog.clickedButton() == restore)
+        central_widget_->resetSettings();
 }
 
 void QTWindow::onStartPause()
@@ -414,7 +491,7 @@ void QTWindow::updateStartButton()
     {
         start_->setText(is_paused_ ? tr("Continue") : tr("Pause"));
     }
-    restart_->setEnabled(sim_active_);
+    reset_simulation_->setEnabled(sim_active_);
     const auto& history = central_widget_->plotframe_->history();
     const bool editing = sim_active_ && is_paused_;
     const bool branching = editing && (history.inPast() || history.hasEdits() || central_widget_->incompleteBodyEdit());
@@ -429,9 +506,19 @@ void QTWindow::updateStartButton()
 
 void QTWindow::setDarkMode(bool enabled)
 {
-    // Ubuntu.qss supplies explicit light colors. In dark mode the controls use the palette.
-    qApp->setStyleSheet(enabled ? QString() : light_stylesheet_);
+    // Ubuntu.qss supplies light colors and wraps the underlying widget style.
+    qApp->setStyleSheet(QString());
+    const QString currentStyle = qApp->style()->objectName();
+    if(light_style_name_.isEmpty())
+        light_style_name_ = currentStyle;
+
+    // Fusion honors the dark palette on every platform. Set the style before the colors.
+    const QString targetStyle = enabled ? QStringLiteral("Fusion") : light_style_name_;
+    if(currentStyle.compare(targetStyle, Qt::CaseInsensitive) != 0)
+        QApplication::setStyle(targetStyle);
     qApp->setPalette(enabled ? darkPalette(light_palette_) : light_palette_);
+    if(!enabled)
+        qApp->setStyleSheet(light_stylesheet_);
     setStyleSheet(windowStyle(enabled));
     central_widget_->plotframe_->useDarkmode(enabled);
 }
@@ -444,6 +531,7 @@ struct QTCentralWidget::ObjectEdit
     QByteArray table;
     // An unfinished row can leave the plot displaying an earlier, valid draft.
     std::optional<std::vector<BodyRow>> preview;
+    std::optional<BodyHistory::SavedFrame> before_drag;
 };
 
 QTCentralWidget::QTCentralWidget(QWidget *parent)
@@ -551,6 +639,9 @@ QTCentralWidget::QTCentralWidget(QWidget *parent)
     object_hint_->setWordWrap(true);
 
     object_area_ = new QTObjectArea(frame1);
+    auto* unlock = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), this);
+    unlock->setAutoRepeat(false);
+    connect(unlock, &QShortcut::activated, object_area_, &QTObjectArea::unlockNegativeMasses);
     //QFrame* line4 = new QFrame();
     //line4->setGeometry(QRect(/* ... */));
     //line4->setFrameShape(QFrame::HLine);
@@ -600,6 +691,8 @@ QTCentralWidget::QTCentralWidget(QWidget *parent)
     plotframe_ = new QTPlotframe(this);
     connect(plotframe_, &QTPlotframe::historyScrollRequested, object_area_, &QTObjectArea::finishCellEdit);
     connect(plotframe_, &QTPlotframe::beforeBodyPick, this, [this]() {
+        if(simulation_ && !object_area_->isPaused())
+            return;
         object_area_->finishCellEdit();
         if(!simulation_ && preview_timer_->isActive())
         {
@@ -608,17 +701,29 @@ QTCentralWidget::QTCentralWidget(QWidget *parent)
         }
     });
     connect(plotframe_, &QTPlotframe::bodyDropped, this, [this](int number, const QPointF& position) {
+        auto before = plotframe_->history().saveFrame();
+        if(simulation_ && !object_area_->isPaused())
+        {
+            plotframe_->stagePlaybackMove(number, position);
+            proceed();
+            drag_undo_.push_back(std::move(before));
+            object_area_->updateReadouts(simulation_->getObjects());
+            return;
+        }
+        const auto edits = object_edits_.size();
         if(!object_area_->moveBody(number, position))
             return;
         if(!simulation_)
         {
             preview_timer_->stop();
-            plotframe_->resetHistory(object_area_->generateObjects(), true);
+            resetSetupHistory(true);
         }
         recordObjectEdit();
+        if(object_edits_.size() > edits)
+            object_edits_.back().before_drag = std::move(before);
     });
     connect(plotframe_, &QTPlotframe::bodiesChanged, this, &QTCentralWidget::updateBodyControls);
-    connect(follow_box_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int row) {
+    connect(follow_box_, QOverload<int>::of(&QComboBox::activated), this, [this](int row) {
         plotframe_->setFollowIndex(row - 1);
     });
     auto *plot = plotframe_->getPlot();
@@ -630,7 +735,7 @@ QTCentralWidget::QTCentralWidget(QWidget *parent)
     auto* splitter = new QSplitter(this);
     splitter->addWidget(frame1);
     splitter->addWidget(plotframe_);
-    splitter->setSizes(QList<int>({INT_MAX,INT_MAX}));
+    splitter->setStretchFactor(1, 1); // Give the plot any width beyond the controls' size hint.
     frame_grid->addWidget(splitter, 0, 0, 1, 1);
     //frame_grid->addWidget(frame1, 0, 0, 1, 7);
     //frame_grid->addWidget(plotframe_, 0, 7, 1, 8);
@@ -688,7 +793,7 @@ void QTCentralWidget::retranslateUi()
     obj_label_->setText(tr("Objects:"));
     config_label_->setText(tr("Load configuration:"));
     vel_label_->setText(tr("Velocities (time in days, v in m/s, v_x in blue, v_y in red):"));
-    save_label_->setText(tr("Save starting configuration:"));
+    save_label_->setText(tr("Save configuration:"));
     reset_view_->setText(tr("Reset view"));
     load_button_->setText(tr("Load"));
     save_button_->setText(tr("Save"));
@@ -784,13 +889,12 @@ QDoubleSpinBox* QTCentralWidget::getDaysPerUpdateBox()
 void QTCentralWidget::run()
 {
     object_area_->finishCellEdit();
-    plotframe_->setBodyDraggingEnabled(false);
+    plotframe_->cancelBodyDrag();
     incomplete_edit_ = false;
-    const auto objects = object_area_->generateObjects();
-    createSolver(objects);
-    plotframe_->resetHistory(objects, /*keep_view=*/true);
+    createSolver(resetSetupHistory(/*keep_view=*/true));
     object_area_->showFrame(plotframe_->history(), false);
-    object_edits_.clear();
+    drag_undo_.clear();
+    commitDragUndo();
     updateObjectHint();
     object_refresh_.start();
     plot_update_timer_->start(ms_per_update_);
@@ -798,6 +902,8 @@ void QTCentralWidget::run()
 
 void QTCentralWidget::updatePlot()
 {
+    if(plotframe_->isDraggingBody())
+        return;
     simulation_->setDaysBetweenSaves(days_per_update_box_->value()*ms_per_update_/1000.);
     simulation_->runTillNextSave();
     plotframe_->update(simulation_->getState(), simulation_->getTrajectory());
@@ -820,18 +926,33 @@ void QTCentralWidget::stop()
 
 void QTCentralWidget::proceed()
 {
-    plotframe_->setBodyDraggingEnabled(false);
-    const auto& history = plotframe_->history();
-    if(history.inPast() || history.hasEdits())
-    {
-        plotframe_->commitFrame();
-        createSolver(history.objects());
-        simulation_->resumeAt(history.seconds(), history.sweptArea());
-    }
+    plotframe_->cancelBodyDrag();
+    commitDragUndo();
+    if(plotframe_->resumeFromCurrentFrame())
+        restartSolverFromHistory();
     if(plot_update_timer_)
     {
         plot_update_timer_->start(ms_per_update_);
     }
+}
+
+void QTCentralWidget::restartSolverFromHistory()
+{
+    const auto& history = plotframe_->history();
+    createSolver(history.objects());
+    simulation_->resumeAt(history.seconds(), history.sweptArea());
+}
+
+void QTCentralWidget::commitDragUndo()
+{
+    // Continuing from the past discards the later branch and its undo points.
+    const int frame = plotframe_->history().index();
+    while(!drag_undo_.empty() && drag_undo_.back().index > frame)
+        drag_undo_.pop_back();
+    for(auto& edit : object_edits_)
+        if(edit.before_drag)
+            drag_undo_.push_back(std::move(*edit.before_drag));
+    object_edits_.clear();
 }
 
 void QTCentralWidget::togglePause(bool is_paused)
@@ -839,13 +960,13 @@ void QTCentralWidget::togglePause(bool is_paused)
     if(is_paused)
     {
         stop();
+        plotframe_->showFullHistory();
         showPausedFrame();
     }
     else
     {
         proceed();
         object_area_->showFrame(plotframe_->history(), false);
-        object_edits_.clear();
         updateObjectHint();
         object_refresh_.start();
     }
@@ -853,9 +974,16 @@ void QTCentralWidget::togglePause(bool is_paused)
 
 void QTCentralWidget::showPausedFrame()
 {
-    plotframe_->setBodyDraggingEnabled(true);
-    object_area_->showFrame(plotframe_->history(), true);
-    incomplete_edit_ = false;
+    plotframe_->cancelBodyDrag();
+    const auto& history = plotframe_->history();
+    object_area_->showFrame(history, true);
+    // Reset can bring together bodies that originally shared a name.
+    const bool renamed = history.hasEdits() && object_area_->numberDuplicateNames();
+    std::vector<BodyRow> rows;
+    incomplete_edit_ = history.hasEdits() && !object_area_->readFrame(rows).isEmpty();
+    if(renamed && !incomplete_edit_)
+        plotframe_->stageRows(rows);
+    plotframe_->setIncompleteRow(incomplete_edit_);
     resetObjectUndo();
     updateObjectHint();
 }
@@ -865,7 +993,7 @@ void QTCentralWidget::updateObjectHint()
     if(!simulation_)
         object_hint_->setText(tr("Starting values"));
     else if(!object_area_->isPaused())
-        object_hint_->setText(tr("Pause to edit the objects."));
+        object_hint_->setText(tr("Drag a body on the plot to move it. Pause to edit the table."));
     else if(incomplete_edit_)
     {
         std::vector<BodyRow> rows;
@@ -874,7 +1002,7 @@ void QTCentralWidget::updateObjectHint()
     else if(plotframe_->history().hasEdits())
         object_hint_->setText(tr("Continue applies these edits. Back to latest discards them."));
     else
-        object_hint_->setText(tr("Double-click a value to edit. Use + or × to add or remove a body."));
+        object_hint_->setText(tr("Double-click a value to edit. Use '+' or '×' to add or remove a body."));
 }
 
 void QTCentralWidget::stageBodyEdits()
@@ -901,7 +1029,7 @@ void QTCentralWidget::recordObjectEdit()
     if(!object_edits_.empty() && table == object_edits_.back().table)
         return;
 
-    ObjectEdit edit{std::move(table), {}};
+    ObjectEdit edit{std::move(table), {}, {}};
     if(incomplete_edit_)
     {
         const auto& history = plotframe_->history();
@@ -919,16 +1047,42 @@ void QTCentralWidget::resetObjectUndo()
     recordObjectEdit();
 }
 
+void QTCentralWidget::undoCommittedDrag()
+{
+    if(!simulation_ || incomplete_edit_ || plotframe_->history().hasEdits())
+        return;
+    const int frame = plotframe_->history().index();
+    auto undo = std::find_if(drag_undo_.rbegin(), drag_undo_.rend(),
+                             [frame](const auto& saved) { return saved.index <= frame; });
+    if(undo == drag_undo_.rend())
+        return;
+    plotframe_->restoreFrame(*undo);
+    drag_undo_.erase(std::prev(undo.base()), drag_undo_.end());
+    restartSolverFromHistory();
+    if(object_area_->isPaused())
+        showPausedFrame();
+    else
+        object_area_->showFrame(plotframe_->history(), false);
+    emit bodyEditsChanged();
+}
+
 void QTCentralWidget::undoObjectEdit()
 {
-    if(simulation_ && !object_area_->isPaused())
+    if(plotframe_->isDraggingBody())
+    {
+        plotframe_->cancelBodyDrag();
         return;
-    object_area_->finishCellEdit();
+    }
+    if(!simulation_ || object_area_->isPaused())
+        object_area_->finishCellEdit();
     if(object_edits_.size() < 2)
+    {
+        undoCommittedDrag();
         return;
+    }
     object_edits_.pop_back();
     const auto& previous = object_edits_.back();
-    plotframe_->setBodyDraggingEnabled(true);
+    plotframe_->cancelBodyDrag();
     object_area_->restoreEditState(previous.table);
     if(simulation_)
     {
@@ -939,7 +1093,9 @@ void QTCentralWidget::undoObjectEdit()
     else
     {
         preview_timer_->stop();
-        plotframe_->resetHistory(object_area_->generateObjects(), /*keep_view=*/true);
+        // Setup undo restores cell values by row, so a row may now describe a different body.
+        plotframe_->setFollowIndex(-1);
+        resetSetupHistory(/*keep_view=*/true);
     }
 }
 
@@ -953,6 +1109,12 @@ void QTCentralWidget::backToLatest()
 {
     object_area_->finishCellEdit();
     plotframe_->showLatest();
+}
+
+void QTCentralWidget::resetSimulation()
+{
+    object_area_->finishCellEdit();
+    plotframe_->rewindToStart();
 }
 
 void QTCentralWidget::resetView()
@@ -986,6 +1148,7 @@ void QTCentralWidget::loadConfig()
     {
         object_area_->createObject(line);
     }
+    object_area_->numberDuplicateNames();
     resetTimestepForConfig();
     resetObjectUndo();
 }
@@ -1036,11 +1199,12 @@ void QTCentralWidget::createSolver(const std::vector<Object>& objects)
 
 void QTCentralWidget::onObjectsChanged()
 {
-    plotframe_->setBodyDraggingEnabled(true);
+    plotframe_->cancelBodyDrag();
     if(simulation_)
     {
         plot_update_timer_->stop();
         simulation_.reset();
+        drag_undo_.clear();
         object_area_->showSetup();
         incomplete_edit_ = false;
         updateObjectHint();
@@ -1055,7 +1219,15 @@ void QTCentralWidget::showPreview()
     {
         return;
     }
-    plotframe_->resetHistory(object_area_->generateObjects());
+    resetSetupHistory(/*keep_view=*/false);
+}
+
+std::vector<Object> QTCentralWidget::resetSetupHistory(bool keep_view)
+{
+    int followNumber = plotframe_->followNumber();
+    auto objects = object_area_->generateObjects(followNumber);
+    plotframe_->resetHistory(objects, keep_view, followNumber);
+    return objects;
 }
 
 /***************************************
@@ -1071,7 +1243,9 @@ QTObjectArea::QTObjectArea(QWidget* parent)
     auto* motion = new MotionDelegate(this);
     for(int col = 2; col <= 5; ++col)
         setItemDelegateForColumn(col, motion);
-    setItemDelegateForColumn(6, new MassDelegate(this));
+    mass_input_ = new BodyNumberInput(-BodyNumberInput::massLimit, BodyNumberInput::massLimit, this);
+    mass_input_->setBottom(0.);
+    setItemDelegateForColumn(6, new MassDelegate(mass_input_, this));
     setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     verticalHeader()->setVisible(false);
@@ -1093,9 +1267,12 @@ QTObjectArea::QTObjectArea(QWidget* parent)
     connect(this, &QTableWidget::itemChanged, this, [this](QTableWidgetItem* item) {
         if(!paused_)
             return;
+        const bool presetEditor = item->column() == 1 && qobject_cast<BodyNameBox*>(cellWidget(item->row(), 1));
+        if(item->column() == 1 && !presetEditor)
+            numberDuplicateName(item->row());
         emit frameEdited();
         // Editable preset names commit on activation or editingFinished.
-        if(!cellWidget(item->row(), item->column()))
+        if(!presetEditor)
             emit editFinished();
     });
     
@@ -1108,15 +1285,23 @@ QTObjectArea::QTObjectArea(QWidget* parent)
     setColumnWidth(0, 30);
     
     createInitialObjects();
-
-    int totalWidth = 0;
-    for (int i = 0; i < columnCount(); ++i) {
-        totalWidth += columnWidth(i);
-    }
-
-    totalWidth += verticalScrollBar()->width();
-    setMaximumWidth(totalWidth);
     retranslateUi();
+}
+
+void QTObjectArea::unlockNegativeMasses()
+{
+    if(mass_input_->bottom() < 0.)
+        return;
+    mass_input_->setBottom(-std::numeric_limits<double>::infinity());
+    for(auto* entry : entries_)
+        entry->unlockNegativeMasses();
+}
+
+QSize QTObjectArea::sizeHint() const
+{
+    QSize size = QTableWidget::sizeHint();
+    size.setWidth(horizontalHeader()->length() + verticalScrollBar()->sizeHint().width() + 2 * frameWidth());
+    return size;
 }
 
 void QTObjectArea::changeEvent(QEvent* event)
@@ -1143,7 +1328,7 @@ void QTObjectArea::retranslateUi()
 
 void QTObjectArea::clearFrameRows()
 {
-    // Keep the setup editors (including unfinished entries) for Restart and config changes.
+    // Keep the setup editors (including unfinished entries) when returning to setup.
     // Playback rows sit between the hidden setup editors and the shared + button.
     while(rowCount() > static_cast<int>(current_row_) + 1)
         removeRow(rowCount() - 2);
@@ -1255,9 +1440,8 @@ BodyNameBox* QTObjectArea::installFrameNameBox(int row, const QString& bodyName)
             return;
         fillPreset(name->bodyName());
         emit frameEdited();
-        emit editFinished();
     });
-    connect(name->lineEdit(), &QLineEdit::editingFinished, this, &QTObjectArea::editFinished);
+    watchNameEdits(name, row);
     return name;
 }
 
@@ -1279,18 +1463,20 @@ void QTObjectArea::updateReadouts(const std::vector<Object>& objects)
 
 QString QTObjectArea::readFrame(std::vector<BodyRow>& rows) const
 {
+    std::set<std::pair<double, double>> positions;
     for(int row = current_row_; row < rowCount() - 1; ++row)
     {
         const int rowNumber = row - int(current_row_) + 1;
         const auto name = item(row, 1)->text();
+        const bool newBody = qobject_cast<BodyNameBox*>(cellWidget(row, 1)) != nullptr;
         if(name.trimmed().isEmpty())
         {
-            // Newly added rows have a preset picker and can stay blank until Continue.
-            if(qobject_cast<BodyNameBox*>(cellWidget(row, 1)))
+            if(newBody)
                 continue;
             return tr("Row %1: enter a name.").arg(rowNumber);
         }
         std::array<double, 5> values;
+        bool occupied = false;
         for(int i = 0; i < 5; ++i)
         {
             const auto data = item(row, i + 2)->data(Qt::EditRole);
@@ -1298,13 +1484,25 @@ QString QTObjectArea::readFrame(std::vector<BodyRow>& rows) const
             values[i] = i < 4 ? data.toDouble(&ok) : tableNumber(data.toString(), number_locale_, ok);
             if(!ok || !std::isfinite(values[i]))
                 return tr("Row %1: enter a finite number for %2.").arg(rowNumber).arg(columnLabels().at(i + 2));
+            if(i == 1 && !positions.emplace(values[0], values[1]).second)
+            {
+                occupied = true;
+                break;
+            }
         }
-        if(values[4] <= 0. && (values[4] == 0. || values[4] != item(row, 6)->data(Qt::UserRole).toDouble()))
+        if(occupied)
+        {
+            // Keep the new row editable. It joins the simulation once its position is free.
+            if(newBody)
+                continue;
+            return tr("Row %1: another body is already at this position.").arg(rowNumber);
+        }
+        if(values[4] == 0.)
+            return QStringLiteral("#%1: %2 ≠ 0").arg(rowNumber).arg(tr("Mass (kg)"));
+        const double loadedMass = item(row, 6)->data(Qt::UserRole).toDouble();
+        if(mass_input_->bottom() == 0. && values[4] != loadedMass && (values[4] < 0. || loadedMass < 0.))
             return tr("Row %1: mass must be positive.").arg(rowNumber);
         Object body(values[0], values[1], values[2], values[3], values[4], name.toStdString());
-        for(const auto& other : rows)
-            if(body.getPosition() == other.value.getPosition())
-                return tr("Row %1: another body is already at this position.").arg(rowNumber);
         rows.push_back({item(row, 1)->data(Qt::UserRole).toInt(), body});
     }
     return {};
@@ -1394,6 +1592,13 @@ void QTObjectArea::finishCellEdit()
     QWidget* editor = QApplication::focusWidget();
     if(editor && isAncestorOf(editor))
         editor->clearFocus();
+    if((!playback_ || paused_) && numberDuplicateNames())
+    {
+        if(paused_)
+            emit frameEdited();
+        else
+            emit objectsChanged();
+    }
     emit editFinished();
 }
 
@@ -1495,6 +1700,8 @@ void QTObjectArea::createEntry()
     ids_.push_back(id);
 
     auto* object_box = new QTObjectBox();
+    if(mass_input_->bottom() < 0.)
+        object_box->unlockNegativeMasses();
     entries_.push_back(object_box);
 
     QPushButton* del_button = new QPushButton("x");
@@ -1517,14 +1724,19 @@ void QTObjectArea::createEntry()
     {
         QWidget* box = object_box->getBox(type);
         setCellWidget(current_row_, i++, box);
-        watchEdits(box);
+        watchEdits(box, current_row_);
     }
     current_row_++;
     emit objectsChanged();
 }
 
-std::vector<Object> QTObjectArea::generateObjects()
+std::vector<Object> QTObjectArea::generateObjects(int& followNumber)
 {
+    // History renumbers the accepted bodies from zero. The setup row ID survives edits.
+    std::optional<uint> followedRow;
+    if(followNumber >= 0 && static_cast<size_t>(followNumber) < preview_ids_.size())
+        followedRow = preview_ids_[followNumber];
+    followNumber = -1;
     std::vector<Object> objects;
     preview_ids_.clear();
     for(size_t row = 0; row < entries_.size(); ++row)
@@ -1542,6 +1754,8 @@ std::vector<Object> QTObjectArea::generateObjects()
             }
             if(unique_pos)
             {
+                if(followedRow == ids_[row])
+                    followNumber = static_cast<int>(objects.size());
                 objects.push_back(*obj);
                 preview_ids_.push_back(ids_[row]);
             }
@@ -1568,13 +1782,95 @@ void QTObjectArea::removeEntry(uint id)
     emit objectsChanged();
 }
 
-void QTObjectArea::watchEdits(QWidget* widget)
+QString QTObjectArea::rowName(int row) const
+{
+    return playback_ ? item(row, 1)->text() : static_cast<BodyNameBox*>(cellWidget(row, 1))->bodyName();
+}
+
+bool QTObjectArea::numberDuplicateNames()
+{
+    // Reserve all explicit names when loading a configuration or combining bodies at day zero.
+    QSet<QString> seen;
+    bool changed = false;
+    for(int row = playback_ ? static_cast<int>(current_row_) : 0; row < rowCount() - 1; ++row)
+    {
+        const auto name = rowName(row);
+        if(seen.contains(name) && numberDuplicateName(row))
+            changed = true;
+        seen.insert(name);
+    }
+    return changed;
+}
+
+bool QTObjectArea::numberDuplicateName(int row)
+{
+    const QString name = rowName(row);
+    if(name.trimmed().isEmpty())
+        return false;
+    QSet<QString> used;
+    for(int r = playback_ ? static_cast<int>(current_row_) : 0; r < rowCount() - 1; ++r)
+        if(r != row)
+            used.insert(rowName(r));
+    if(!used.contains(name))
+        return false;
+
+    // Keep the suffix format used by the configuration files and by the icon lookup.
+    const auto stem = [](const QString& text) {
+        int end = text.size();
+        while(end > 0 && text.at(end - 1).isDigit())
+            --end;
+        return text.left(end);
+    };
+    const QLatin1String fixedSuffix(Object::fixedSuffix.data());
+    const QString marker = name.endsWith(fixedSuffix) ? QString(fixedSuffix) : QString();
+    const QString base = stem(name.left(name.size() - marker.size()));
+    qint64 next = 2;
+    for(const auto& other : used)
+    {
+        if(!marker.isEmpty() && !other.endsWith(marker))
+            continue;
+        const QString numbered = other.left(other.size() - marker.size());
+        if(stem(numbered) == base)
+            next = std::max(next, qint64(numbered.mid(base.size()).toInt()) + 1);
+    }
+    QString unique;
+    do {
+        unique = base + QString::number(next++) + marker;
+    } while(used.contains(unique));
+
+    const QSignalBlocker blocker(this);
+    if(auto* box = qobject_cast<BodyNameBox*>(cellWidget(row, 1)))
+        box->setBodyName(unique);
+    if(playback_)
+        item(row, 1)->setText(unique);
+    return true;
+}
+
+void QTObjectArea::watchNameEdits(BodyNameBox* name, int row)
+{
+    const QPersistentModelIndex index(model()->index(row, 1));
+    const auto finish = [this, index]() {
+        if(!index.isValid() || signalsBlocked() || isRowHidden(index.row()))
+            return;
+        if(numberDuplicateName(index.row()))
+        {
+            if(playback_)
+                emit frameEdited();
+            else
+                emit objectsChanged();
+        }
+        emit editFinished();
+    };
+    connect(name, QOverload<int>::of(&QComboBox::activated), this, finish);
+    connect(name->lineEdit(), &QLineEdit::editingFinished, this, finish);
+}
+
+void QTObjectArea::watchEdits(QWidget* widget, int row)
 {
     if(auto* name = qobject_cast<BodyNameBox*>(widget))
     {
         connect(name, &BodyNameBox::bodyNameChanged, this, &QTObjectArea::objectsChanged);
-        connect(name->lineEdit(), &QLineEdit::editingFinished, this, &QTObjectArea::editFinished);
-        connect(name, QOverload<int>::of(&QComboBox::activated), this, &QTObjectArea::editFinished);
+        watchNameEdits(name, row);
     }
     else if(auto* edit = qobject_cast<QLineEdit*>(widget))
     {
