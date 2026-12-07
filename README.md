@@ -5,6 +5,8 @@ It designed for an 1-1.5h workshop for students and used at ["Tag der Physik"](h
 As physical basics Newton's law of gravitation and Kepler's laws are helpful.  
 The program itself is written in English. The GUI is available in English and German, everything else is in German.
 
+The "tex" folder contains a sheet with instructions, a sheet explaining the program's components, and a poster on this topic. Everything is in German.
+
 <img src="readme.png" alt="UI" width="800"/>
 
 ## Installation
